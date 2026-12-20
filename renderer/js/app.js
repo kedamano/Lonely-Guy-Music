@@ -58,6 +58,9 @@ let lyricEls = [];
 let lastLyricIdx = -1;
 let routeToken = 0;
 let currentRoute = 'discover';
+// 首屏一次性渲染完成前，账号/平台健康等异步事件只更新状态、不重画视图，
+// 否则 router 刚画完又被事件整页重画一次，切页会明显卡一下。
+let appReady = false;
 let settingsView = null;
 let queueOpen = false;
 let searchTimer = null;
@@ -84,6 +87,13 @@ function goBack() {
   else navigate('discover');
 }
 async function router() {
+  // 切页期间暂停常驻装饰动画、关闭卡片 hover 位移，
+  // 避免与入场过渡抢合成线程（详见 styles.css 的 V3 段）。
+  document.documentElement.classList.add('is-routing');
+  window.clearTimeout(router._settle);
+  router._settle = window.setTimeout(() => {
+    document.documentElement.classList.remove('is-routing');
+  }, 340);
   saveScroll(); // 离开当前列表前记住滚动位置
   const token = ++routeToken;
   const h = location.hash.replace(/^#\/?/, '');
@@ -164,7 +174,7 @@ async function refreshHealth() {
   healthAlert = next;
   // 换了一个平台坏掉，说明是新的故障，之前「不再提示」不该继续遮住它
   if (next && (!prev || prev.key !== next.key)) healthDismissed = false;
-  if (changed && currentRoute === 'discover') renderDiscover(routeToken);
+  if (changed && appReady && currentRoute === 'discover') renderDiscover(routeToken);
   return d;
 }
 
@@ -2995,6 +3005,7 @@ function updateNowPlaying(t) {
   $('titleNp').textContent = `${t.name} — ${t.artist || '未知艺人'}`;
   setCover($('npCover'), key, t.albumPic);
   applyLyricBg(t);
+  updateAppBackdrop(t);
   applyDynamicTheme(t);
   $('npTitle').textContent = t.name;
   $('npArtist').textContent = t.artist || '未知艺人';
@@ -3099,6 +3110,32 @@ function updateHeroNow(t) {
   if (title) title.textContent = t ? t.name : '等待第一首歌';
   const artist = $('heroNowArtist');
   if (artist) artist.textContent = t ? (t.artist || '未知艺人') : '随机来一首，点亮声场';
+}
+
+/* 全屏封面环境光：把当前封面铺满窗口并重度模糊，作为所有页面的「房间底色」。
+   先预载再换图，避免切歌瞬间背景闪白；无封面时退回按曲目名生成的渐变。 */
+let backdropToken = 0;
+function updateAppBackdrop(t) {
+  const node = $('appBackdrop');
+  if (!node) return;
+  const token = ++backdropToken;
+  const seed = t ? trackKey(t) : 'guman';
+  const showFallback = () => {
+    if (token !== backdropToken) return;
+    node.style.backgroundImage = gradientText(seed);
+    node.classList.add('is-ready');
+  };
+  if (!t || !t.albumPic) { showFallback(); return; }
+  const url = proxyUrl(t.albumPic, 640);
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    if (token !== backdropToken) return;
+    node.style.backgroundImage = `url("${url}")`;
+    node.classList.add('is-ready');
+  };
+  img.onerror = showFallback;
+  img.src = url;
 }
 
 function updateActiveRows() {
@@ -3571,7 +3608,7 @@ function setupStage() {
   const savedSleep = Number(store.get('sleepMin') || 0);
   if (savedSleep > 0) applySleep(savedSleep); else resetSleepUI();
 
-  const accent = store.get('accent') || 'amber';
+  const accent = store.get('accent') || 'iris';
   document.documentElement.setAttribute('data-accent', accent);
   $('accents').querySelectorAll('.swatch').forEach((s) => {
     s.classList.toggle('is-active', s.dataset.accent === accent);
@@ -3923,18 +3960,25 @@ function bindMediaSession() {
 
 /* ---------------- 工具 ---------------- */
 function revealIn() {
-  requestAnimationFrame(() => document.querySelectorAll('.reveal').forEach((e) => {
-    e.classList.add('in');
+  const scope = document.getElementById('view') || document;
+  const nodes = scope.querySelectorAll('.reveal');
+  if (!nodes.length) return;
+  requestAnimationFrame(() => {
+    nodes.forEach((e) => e.classList.add('in'));
     // 入场用的 transition-delay 只该作用于这一次淡入：
     // 留在行内样式里会让之后的悬停/按压反馈也一起延迟，手感发黏。
+    // 统一清理：一个冒泡的 transitionend 监听 + 一个兜底计时器，
+    // 避免为每个节点各挂监听/计时器造成的切页卡顿。
+    let timer = 0;
     const clear = () => {
-      e.style.transitionDelay = '';
-      e.removeEventListener('transitionend', onEnd);
+      window.clearTimeout(timer);
+      scope.removeEventListener('transitionend', onEnd);
+      nodes.forEach((e) => { e.style.transitionDelay = ''; });
     };
     const onEnd = (ev) => { if (ev.propertyName === 'opacity') clear(); };
-    e.addEventListener('transitionend', onEnd);
-    setTimeout(clear, 1000);
-  }));
+    timer = window.setTimeout(clear, 1000);
+    scope.addEventListener('transitionend', onEnd);
+  });
 }
 
 /* 借鉴 Coda ContentCrossfade：把新节点淡入而不是硬切。
@@ -4086,7 +4130,7 @@ function applySetting(key, value) {
 function applyAllSettings() {
   document.documentElement.setAttribute('data-anim', store.get('animations') ? 'on' : 'off');
   document.documentElement.setAttribute('data-fontsize', store.get('fontScale') || 'md');
-  document.documentElement.setAttribute('data-accent', store.get('accent') || 'amber');
+  document.documentElement.setAttribute('data-accent', store.get('accent') || 'iris');
   paletteEnabled(store.get('dynamicTheme') !== false);
   document.body.classList.toggle('no-srctag', !store.get('showSourceTag'));
   if ($('npLyrics')) {
@@ -4292,7 +4336,11 @@ async function refreshMode() {
   badge.classList.toggle('is-online', !!m.online);
   badge.title = m.online ? '已连接网易云曲库' : '网易云接口暂不可达，使用内置示例曲库';
   // 上游从不可达变为可达时，账号登录态与「能否登录」都要跟着刷新
-  if (lastOnline !== m.online) { lastOnline = m.online; refreshAccount(); }
+  if (lastOnline !== m.online) {
+    lastOnline = m.online;
+    // 首屏由 boot() 统一取一次账号，这里不再重复请求
+    if (appReady) refreshAccount();
+  }
   // 平台健康借这条已经在跑的轮询顺带刷新，不另开定时器（3s × 10 = 30s）
   if (++modeTicks % 10 === 0) refreshHealth();
 }
@@ -4339,22 +4387,11 @@ async function showUpdateAlerts() {
   const dock = el('div', { class: 'alertdock', id: 'alertDock', role: 'status' });
   show.slice(0, 3).forEach((s) => {
     const card = el('div', { class: 'alertcard' });
-    const head = el('div', { class: 'alertcard__head' });
-    head.appendChild(el('div', { class: 'alertcard__title' }, [icon('cloud'), `${s.name} 有更新`]));
-    const close = el('button', {
-      class: 'btn btn--icon btn--ghost alertcard__close',
-      type: 'button',
-      title: '关闭',
-      'aria-label': `关闭 ${s.name} 的更新提示`,
-    }, [icon('close')]);
-    close.addEventListener('click', () => {
-      if (s.updateAlertKey) ignoreAlertKey(s.updateAlertKey);
-      card.remove();
-      if (!dock.children.length) dismissAlertDock();
-    });
-    head.appendChild(close);
-    card.appendChild(head);
-    card.appendChild(el('div', { class: 'alertcard__body', text: s.updateAlert.log }));
+    card.appendChild(el('div', { class: 'alertcard__icon', 'aria-hidden': 'true' }, [icon('cloud')]));
+    card.appendChild(el('div', { class: 'alertcard__main' }, [
+      el('div', { class: 'alertcard__title', text: `${s.name} 有更新` }),
+      el('div', { class: 'alertcard__body', text: s.updateAlert.log }),
+    ]));
 
     const foot = el('div', { class: 'alertcard__foot' });
     const url = s.updateAlert.updateUrl || s.homepage || '';
@@ -4369,6 +4406,19 @@ async function showUpdateAlerts() {
       onclick: () => { location.hash = '#/settings'; dismissAlertDock(); },
     }, '音源设置'));
     card.appendChild(foot);
+
+    const close = el('button', {
+      class: 'btn btn--icon btn--ghost alertcard__close',
+      type: 'button',
+      title: '关闭',
+      'aria-label': `关闭 ${s.name} 的更新提示`,
+    }, [icon('close')]);
+    close.addEventListener('click', () => {
+      if (s.updateAlertKey) ignoreAlertKey(s.updateAlertKey);
+      card.remove();
+      if (!dock.children.length) dismissAlertDock();
+    });
+    card.appendChild(close);
     dock.appendChild(card);
   });
   document.body.appendChild(dock);
@@ -4385,13 +4435,13 @@ async function boot() {
   await library.load();
   // 「已下载」标记与平台健康横幅先取一帧数据，否则首屏菜单/横幅会慢半拍
   refreshDownloaded().catch(() => {});
-  refreshHealth().catch(() => {});
   document.title = '孤男音乐 · 桌面声场';
 
   // 初始封面：没有播放内容时也保持视觉完整
   setCover($('pbCover'), 'guman', '');
   setCover($('npCover'), 'guman', '');
   applyLyricBg(null);
+  updateAppBackdrop(player.current);
 
   applyAllSettings();
   // 设置页切换歌词背景后立即生效
@@ -4429,6 +4479,7 @@ async function boot() {
   window.addEventListener('guman:accountchange', () => {
     paintAccount();
     localStorage.removeItem(DAILY_KEY);
+    if (!appReady) return;
     if (currentRoute === 'discover') renderDiscover(routeToken);
     if (currentRoute === 'mine' && mineTab === 'pin') renderMine();
   });
@@ -4459,10 +4510,15 @@ async function boot() {
   }
 
   if (!location.hash) history.replaceState(null, '', '#/discover');
+  // 登录态与平台健康决定首屏数据源：先全部取回来，再一次性渲染，
+  // 避免「先画游客视图 → 事件回来又整页重画」造成首屏卡顿。
+  await Promise.all([
+    refreshAccount().catch(() => {}),
+    refreshHealth().catch(() => {}),
+  ]);
+  appReady = true;
   await router();
   restoreScroll();
-  await refreshAccount(); // 登录态决定首屏每日推荐用哪个数据源
-  if (currentRoute === 'discover') renderDiscover(routeToken);
   // 音源更新提醒放在最后：不阻塞首屏，且此时音源脚本已初始化完成
   setTimeout(() => { showUpdateAlerts().catch(() => {}); }, 1200);
 }

@@ -4,7 +4,7 @@ const LS_KEY = 'guman.state.v2';
 const DEFAULTS = {
   volume: 0.8,
   muted: false,
-  accent: 'amber',
+  accent: 'iris',
   repeat: 'all',     // all | one | none
   shuffle: false,
   eqPreset: 'flat',

@@ -24,7 +24,7 @@ export function createVisualizer(canvas, analyser, opts = {}) {
     }
   }
   function accent() {
-    const c = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#ff6a2c';
+    const c = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#7c8cff';
     return c;
   }
   function frame(ts = 0) {

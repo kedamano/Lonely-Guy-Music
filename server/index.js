@@ -92,6 +92,8 @@ process.on('unhandledRejection', (reason) => {
 
 // 渲染层静态资源（使用 hash 路由，无需服务端 history fallback）
 app.use(express.static(path.join(__dirname, '../renderer'), { index: 'index.html' }));
+// 应用图标与托盘素材（favicon 需要走同源静态路径，打包后仍在 asar 内）
+app.use('/assets', express.static(path.join(__dirname, '../assets')));
 
 let online = false;
 

@@ -251,7 +251,7 @@ function createWindow() {
     minHeight: 620,
     frame: false,
     titleBarStyle: 'hidden',
-    backgroundColor: '#0e0d0b',
+    backgroundColor: '#080b10',
     icon,
     show: false,
     webPreferences: {
@@ -455,7 +455,7 @@ function ensureAgreement() {
         maximizable: false,
         title: '使用声明',
         icon: nativeImage.createFromBuffer(iconMod.getIconBuffers().ico),
-        backgroundColor: '#0e0d0b',
+        backgroundColor: '#080b10',
         // 隐藏菜单栏（设置项而非方法调用：Electron 新版本已移除 setMenuBarVisible）
         autoHideMenuBar: true,
         webPreferences: {

@@ -27,10 +27,12 @@ const LYRIC_BGS = [
 ];
 
 const THEMES = [
-  { key: 'amber', label: '信号琥珀', color: '#ff6a2c' },
+  { key: 'iris', label: '极光鸢尾', color: '#7c8cff' },
   { key: 'violet', label: '霓虹紫', color: '#8b7bff' },
   { key: 'cyan', label: '电子青', color: '#22d3d8' },
+  { key: 'mint', label: '薄荷', color: '#34d399' },
   { key: 'rose', label: '玫红', color: '#ff5470' },
+  { key: 'gold', label: '暖金', color: '#f4b860' },
 ];
 
 const FONT_SIZES = [
@@ -395,7 +397,7 @@ export class SettingsView {
       el('div', { class: 'settings__item-desc', text: '全站强调色，影响按钮、频谱、氛围光' }),
     ]));
     const themes = el('div', { class: 'settings__themes' });
-    const curAccent = store.get('accent') || 'amber';
+    const curAccent = store.get('accent') || 'iris';
     THEMES.forEach((t) => {
       const b = el('button', {
         class: 'settings__theme' + (curAccent === t.key ? ' is-active' : ''),

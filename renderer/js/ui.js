@@ -64,8 +64,12 @@ function hash(str) {
 }
 export function gradientFor(seed) {
   const h = hash(seed);
-  const h1 = h % 360, h2 = (h * 7 + 130) % 360;
-  return `linear-gradient(135deg, hsl(${h1} 66% 56%), hsl(${h2} 60% 36%))`;
+  // 兜底封面限定在青蓝→紫蓝色域：同一个 seed 稳定复现，
+  // 又不会因为随机到黄绿红而和整体冷色玻璃风格打架。
+  const h1 = 202 + (h % 72);
+  const h2 = 202 + ((h >>> 8) % 72);
+  return `radial-gradient(110% 110% at 18% 12%, hsla(${h2} 76% 68% / .18), transparent 52%), `
+    + `linear-gradient(135deg, hsl(${h1} 46% 24%), hsl(${h2} 52% 13%))`;
 }
 export function trackKey(t) {
   if (!t) return '';

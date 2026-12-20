@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>孤男音乐 · 桌面声场</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d0c0a'/%3E%3Ccircle cx='32' cy='32' r='14' fill='%23ff6a2c'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%230d0c0a'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
   <!-- 自托管字体：不再依赖 Google Fonts CDN，离线可用且不向第三方域名发请求 -->
   <link rel="stylesheet" href="./assets/fonts/fonts.css" />
   <link rel="stylesheet" href="./styles.css" />
@@ -91,6 +91,9 @@
     </div>
   </header>
 
+  <!-- 全屏封面环境光：跟随当前曲目，让封面主色渗透到整个房间 -->
+  <div class="app-backdrop" id="appBackdrop" aria-hidden="true"></div>
+
   <div class="app" id="app">
     <!-- 侧边栏 -->
     <aside class="sidebar">
@@ -165,10 +168,12 @@
       <div class="stage__block">
         <div class="stage__title">外观</div>
         <div class="swatches" id="accents">
-          <button class="swatch" data-accent="amber" style="--s:#ff6a2c" title="信号琥珀"></button>
-          <button class="swatch" data-accent="violet" style="--s:#6c5ce7" title="霓虹紫"></button>
-          <button class="swatch" data-accent="cyan" style="--s:#19d3da" title="电子青"></button>
-          <button class="swatch" data-accent="rose" style="--s:#ff4d6d" title="玫红"></button>
+          <button class="swatch" data-accent="iris" style="--s:#7c8cff" title="极光鸢尾"></button>
+          <button class="swatch" data-accent="violet" style="--s:#8b7bff" title="霓虹紫"></button>
+          <button class="swatch" data-accent="cyan" style="--s:#22d3d8" title="电子青"></button>
+          <button class="swatch" data-accent="mint" style="--s:#34d399" title="薄荷"></button>
+          <button class="swatch" data-accent="rose" style="--s:#ff5470" title="玫红"></button>
+          <button class="swatch" data-accent="gold" style="--s:#f4b860" title="暖金"></button>
         </div>
       </div>
     </section>

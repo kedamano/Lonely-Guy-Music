@@ -8,7 +8,7 @@
 
 在线网易云曲库 · 洛雪自定义音源 · 实时频谱 · 卡拉OK歌词 · 10 段均衡器 · 桌面歌词 · 本地音乐
 
-![Version](https://img.shields.io/badge/version-1.7.0-ff6a2c?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.8.0-7c8cff?style=flat-square)
 
 
 
@@ -20,7 +20,7 @@
 
 ![License](https://img.shields.io/badge/license-MIT-c9d1d9?style=flat-square)
 
-![i18n](https://img.shields.io/badge/语言-简体%20%7C%20繁體%20%7C%20EN-ff6a2c?style=flat-square)
+![i18n](https://img.shields.io/badge/语言-简体%20%7C%20繁體%20%7C%20EN-7c8cff?style=flat-square)
 
 |                         |      |
 | ----------------------- | ---- |

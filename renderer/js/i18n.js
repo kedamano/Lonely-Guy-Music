@@ -1197,7 +1197,7 @@ export function applyLang(next, scope = null) {
   nodes.forEach(translateTextNode);
   // 属性
   const dict = DICTS[lang] || {};
-  root.querySelectorAll('*').forEach((elm) => {
+  root.querySelectorAll('[title],[aria-label],[placeholder],[alt]').forEach((elm) => {
     ATTRS.forEach((attr) => translateAttr(elm, attr, dict));
   });
   // 模板节点
