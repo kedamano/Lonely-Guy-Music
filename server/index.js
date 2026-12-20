@@ -26,6 +26,8 @@ const platformUrl = require('./platform-url');
 const ncmClient = require('./ncm-client');
 const healthProbe = require('./health-probe');
 const download = require('./download');
+const ffmpeg = require('./ffmpeg');
+const pluginHost = require('./plugins').createPluginHost();
 const soundSources = require('./sound-sources');
 const platformAuth = require('./platform-auth');
 
@@ -586,6 +588,55 @@ app.get('/api/download/pic', (req, res) => {
   fs.createReadStream(hit.pic).on('error', () => res.destroy()).pipe(res);
 });
 
+/* ---------- 可选 FFmpeg faststart 重排 ----------
+ * 渲染层读不到主进程环境，二进制路径与启用状态都由设置页随请求传入；
+ * 未配置时只返回 available:false，不阻塞启动、不自动下载。
+ */
+app.post('/api/ffmpeg/probe', async (req, res) => {
+  const info = await ffmpeg.probe(req.body && req.body.ffmpegPath);
+  res.json({ code: 0, data: info });
+});
+
+app.post('/api/ffmpeg/remux', async (req, res) => {
+  const body = req.body || {};
+  const result = await ffmpeg.remuxFaststart(body.input, body.output, {
+    enabled: body.enabled === true,
+    binPath: body.ffmpegPath,
+    dataDir: DATA_DIR,
+  });
+  res.json({ code: 0, data: result });
+});
+
+/* ---------- 可选插件宿主 ----------
+ * 插件默认关闭，加载时必须显式传 enabled:true；能力面仅限宿主注入的
+ * 曲目/歌词读取、通知、变量与定时器。vm 不是安全沙箱，不能运行不可信代码。
+ */
+app.get('/api/plugins', (_req, res) => {
+  res.json({ code: 0, data: { plugins: pluginHost.listPlugins() } });
+});
+
+app.post('/api/plugins/load', (req, res) => {
+  const body = req.body || {};
+  const result = pluginHost.loadPlugin(body.meta, body.code, {
+    enabled: body.enabled === true,
+  });
+  res.json({ code: 0, data: result });
+});
+
+app.post('/api/plugins/unload', (req, res) => {
+  const body = req.body || {};
+  res.json({
+    code: 0,
+    data: { ok: pluginHost.unloadPlugin(String(body.id || '')) },
+  });
+});
+
+app.post('/api/plugins/dispatch', (req, res) => {
+  const body = req.body || {};
+  pluginHost.dispatch(body.event, body.payload);
+  res.json({ code: 0, data: { notifications: pluginHost.drainNotifications() } });
+});
+
 // 本地音频同源流：id 必须在清单里（拒绝任意路径），支持 Range 以便拖拽与 Web Audio
 app.get('/api/local', (req, res) => {
   const hit = library.resolve(String(req.query.id || ''));
@@ -624,7 +675,8 @@ app.get('/api/local', (req, res) => {
 // 这些路径由上方专用路由处理，或由后端自己调用上游，不走通配反代
 const RESERVED = ['/api/__mode', '/api/proxy', '/api/local', '/api/translate', '/api/download'];
 const isReserved = (p) => RESERVED.includes(p) || p.startsWith('/api/sources') || p.startsWith('/api/account') || p.startsWith('/api/sound-sources')
-  || p.startsWith('/api/library') || p.startsWith('/api/platform') || p.startsWith('/api/cache') || p.startsWith('/api/download');
+  || p.startsWith('/api/library') || p.startsWith('/api/platform') || p.startsWith('/api/cache') || p.startsWith('/api/download')
+  || p.startsWith('/api/ffmpeg') || p.startsWith('/api/plugins');
 // 登录类接口会把 cookie 放进响应体，禁止渲染层直接访问（凭证只能留在后端）
 const BLOCKED = ['/login', '/logout', '/relogin', '/regvalid'];
 

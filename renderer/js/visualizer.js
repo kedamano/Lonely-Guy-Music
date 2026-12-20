@@ -1,10 +1,18 @@
 // 实时频谱可视化：环形频谱 + 中心波形；无音频信号时显示呼吸式待机波形
-export function createVisualizer(canvas, analyser) {
+// opts.getPulse / opts.getGlow 由听歌模式提供（0..1），复用同一条分析器，不新建 AnalyserNode。
+export function createVisualizer(canvas, analyser, opts = {}) {
   const ctx = canvas.getContext('2d');
   let raf = 0, freq = null, timeData = null, running = false;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
   // 平滑后的声场能量（0..1），供外部（如正在播放页背景）做「随旋律流动」的轻反馈
   let smoothEnergy = 0;
+  const pulseGetter = typeof opts.getPulse === 'function' ? opts.getPulse : () => 0;
+  const glowGetter = typeof opts.getGlow === 'function' ? opts.getGlow : () => 0;
+  const safe01 = (fn) => {
+    let v = 0;
+    try { v = fn() || 0; } catch (_) { v = 0; }
+    return Math.max(0, Math.min(1, v));
+  };
 
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -47,6 +55,9 @@ export function createVisualizer(canvas, analyser) {
     // 环形频谱
     const bars = 72;
     const step = Math.max(1, Math.floor(freq.length / bars));
+    // 拍点脉冲只做很轻的外扩，避免频谱整圈跳动
+    const pulse = safe01(pulseGetter);
+    const glow = safe01(glowGetter);
     for (let i = 0; i < bars; i++) {
       let v;
       if (idle) {
@@ -55,7 +66,7 @@ export function createVisualizer(canvas, analyser) {
         v = freq[i * step] / 255;
       }
       const ang = (i / bars) * Math.PI * 2 - Math.PI / 2;
-      const len = baseR * 0.92 + v * baseR * 1.1;
+      const len = baseR * 0.92 + v * baseR * (1.1 + pulse * 0.16);
       const x1 = cx + Math.cos(ang) * baseR;
       const y1 = cy + Math.sin(ang) * baseR;
       const x2 = cx + Math.cos(ang) * len;
@@ -90,10 +101,11 @@ export function createVisualizer(canvas, analyser) {
     const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, baseR * 0.95);
     grad.addColorStop(0, col);
     grad.addColorStop(1, 'transparent');
-    ctx.globalAlpha = 0.08 + avg * 0.22;
+    // 听歌模式给一圈静态光晕；有节拍时再叠一层脉冲，减少动态时 pulse 恒为 0
+    ctx.globalAlpha = 0.08 + avg * 0.22 + glow * 0.18 + pulse * 0.22;
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(cx, cy, baseR * (0.55 + avg * 0.5), 0, Math.PI * 2);
+    ctx.arc(cx, cy, baseR * (0.55 + avg * 0.5 + pulse * 0.1), 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
   }

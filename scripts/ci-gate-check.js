@@ -48,6 +48,11 @@ const NODE_ONLY = [
   'np-overlay-check.js', 'signing-check.js', 'ci-gate-check.js',
   'tray-menu-check.js',
   'hero-pages-check.js',
+  'crossfade-check.js', 'crossfade-wiring-check.js',
+  'beat-check.js', 'beat-cache-check.js', 'automix-check.js',
+  'listening-modes-check.js',
+  'ncm-check.js', 'mp4-cenc-check.js', 'qmc-check.js',
+  'ffmpeg-check.js', 'plugins-check.js',
 ];
 
 console.log('— release.yml 门禁结构 —');

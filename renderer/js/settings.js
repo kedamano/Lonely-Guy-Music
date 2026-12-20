@@ -3,6 +3,8 @@
 import { api } from './api.js';
 import { store } from './store.js';
 import { FX_SCENES } from './player.js';
+import { MODES } from './listening-modes.js';
+import { PluginsSection } from './plugins-ui.js';
 import { applyLang, currentLang } from './i18n.js';
 import { el, heading, icon, toast as uiToast, emptyState } from './ui.js';
 
@@ -121,6 +123,7 @@ export class SettingsView {
     await Promise.all([
       this.load(), this.loadTranslate(), this.loadDownload(),
       this.loadHealth(), this.loadSoundSources(), this.loadPlatformAuth(),
+      this.pluginsSection ? this.pluginsSection.load() : Promise.resolve(),
     ]);
     // 状态行与占位符是接口回来后才写入的，首屏那次 applyLang 看不到它们
     this.refreshLang();
@@ -136,6 +139,39 @@ export class SettingsView {
     const paint = () => {
       Object.entries(cards).forEach(([k, c]) => c.classList.toggle('is-active', k === sceneOf()));
     };
+
+    // 听歌模式与场景预设是叠加关系而非互斥，所以做成卡片上方的一条轻量胶囊
+    const modeOf = () => store.get('listeningMode') || 'off';
+    const modeBtns = {};
+    const paintModes = () => {
+      Object.entries(modeBtns).forEach(([k, b]) => {
+        const on = k === modeOf();
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    };
+    const modeRow = el('div', { class: 'fx-modes reveal' });
+    modeRow.appendChild(el('div', { class: 'fx-modes__head' }, [
+      el('span', { class: 'settings__item-label', text: '听歌模式' }),
+      el('span', { class: 'fx-modes__hint', text: '叠加在场景之上，随节拍律动' }),
+    ]));
+    const modePills = el('div', { class: 'fx-modes__list', role: 'group', 'aria-label': '听歌模式' });
+    Object.entries(MODES).forEach(([key, m]) => {
+      const btn = el('button', { type: 'button', class: 'fx-mode', 'data-mode': key }, [
+        m.icon ? icon(m.icon.replace(/^i-/, ''), 'ico fx-mode__ico') : null,
+        el('span', { class: 'fx-mode__label', text: m.label }),
+      ]);
+      btn.addEventListener('click', () => {
+        store.set({ listeningMode: key });
+        paintModes();
+        window.dispatchEvent(new CustomEvent('guman:setting', { detail: { key: 'listeningMode', value: key } }));
+        this.onToast(key === 'off' ? '听歌模式已关闭' : `听歌模式：${m.label}`);
+      });
+      modeBtns[key] = btn;
+      modePills.appendChild(btn);
+    });
+    modeRow.appendChild(modePills);
+    sec.appendChild(modeRow);
 
     const grid = el('div', { class: 'fx-grid reveal' });
     Object.entries(FX_SCENES).forEach(([key, s]) => {
@@ -206,6 +242,7 @@ export class SettingsView {
     sec.appendChild(el('div', { class: 'fx-actions' }, [reset]));
 
     paint();
+    paintModes();
     syncW();
     syncR();
   }
@@ -416,6 +453,58 @@ export class SettingsView {
     this.toggleRow(play, { key: 'rememberProgress', label: '记住播放进度', desc: '再次播放同一首歌时恢复到上次位置' });
     this.toggleRow(play, { key: 'errorAutoNext', label: '播放错误时自动切换歌曲', desc: '取链或播放失败时自动播放下一首' });
     this.toggleRow(play, { key: 'prefetchNext', label: '预取下一首', desc: '提前解析下一首的播放地址并预载前 1.5MB，切歌几乎立刻出声；每首多消耗约 1.5MB 流量，流量敏感时关掉' });
+    this.toggleRow(play, { key: 'beatAnalysis', label: '节拍分析', desc: '后台分析当前曲目的节拍并按曲目缓存，供 AutoMix 对齐拍点；关闭后不再分析，已有缓存仍可使用' });
+    const automixRow = this.toggleRow(play, { key: 'automix', label: 'AutoMix 拍点对齐', desc: '自动读取当前曲与下一首的节拍缓存，按拍点启动交叉淡变；没有可信节拍时自动回落普通淡变' });
+    const automixToggle = automixRow.querySelector('input');
+    const automixDesc = automixRow.querySelector('.settings__item-desc');
+    const syncAutomix = () => {
+      const on = (Number(store.get('crossfadeSec')) || 0) > 0;
+      automixRow.classList.toggle('is-disabled', !on);
+      automixRow.setAttribute('aria-disabled', on ? 'false' : 'true');
+      automixToggle.disabled = !on;
+      if (automixDesc) {
+        automixDesc.textContent = on
+          ? '自动读取当前曲与下一首的节拍缓存，按拍点启动交叉淡变；没有可信节拍时自动回落普通淡变'
+          : '需先开启交叉淡变；当前为硬切，AutoMix 不会生效';
+      }
+    };
+    // 交叉淡变：0 表示关闭，行为与旧版硬切完全一致
+    const xfInput = el('input', { type: 'range', min: '0', max: '12', step: '0.5', 'aria-label': '交叉淡变时长' });
+    const xfVal = el('span', { class: 'xf-slider__val' });
+    const xfWrap = el('div', { class: 'xf-slider' });
+    const xfSync = () => {
+      const v = Number(store.get('crossfadeSec')) || 0;
+      xfInput.value = String(v);
+      xfVal.textContent = v > 0 ? `${v} 秒` : '关闭';
+      xfWrap.classList.toggle('is-off', !(v > 0));
+      syncAutomix();
+    };
+    xfInput.addEventListener('input', () => {
+      const v = Number(xfInput.value) || 0;
+      store.set({ crossfadeSec: v });
+      xfSync();
+      window.dispatchEvent(new CustomEvent('guman:setting', { detail: { key: 'crossfadeSec', value: v } }));
+    });
+    xfWrap.append(
+      el('div', { class: 'xf-slider__head' }, [
+        el('span', { class: 'settings__item-label', text: '交叉淡变时长' }),
+        xfVal,
+      ]),
+      xfInput,
+      el('div', { class: 'settings__item-desc', text: '自动切歌时两首重叠淡入淡出，0 为直接硬切。建议 3–6 秒；取链太慢时会自动落回硬切，不会卡住不播。' }),
+    );
+    play.appendChild(xfWrap);
+    xfSync();
+    this.selectRow(play, {
+      key: 'crossfadeCurve', label: '淡变曲线',
+      options: [
+        { key: 'equalPower', label: '等功率（推荐）' },
+        { key: 'linear', label: '线性' },
+        { key: 'sCurve', label: 'S 曲线' },
+      ],
+      desc: '等功率在重叠处总响度最稳；线性过渡更明显；S 曲线两头慢、中间快。',
+    });
+    this.toggleRow(play, { key: 'gaplessAlign', label: '无缝衔接', desc: '提前把下一首缓冲到备用声道，曲间不再等首包；交叉淡变关闭时同样生效' });
     this.toggleRow(play, { key: 'karaokeLyric', label: '使用卡拉OK样式歌词播放', desc: '已播放的歌词逐字高亮' });
     this.toggleRow(play, { key: 'ttmlEnabled', label: '优先尝试 TTML 逐字歌词', desc: '仅在你填了模板时生效；失败会自动落回平台自带的 LRC 歌词' });
     const ttmlRow = el('div', { class: 'settings__addrow' });
@@ -576,6 +665,95 @@ export class SettingsView {
       el('button', { class: 'btn btn--small', onclick: () => this.onClearDlTasks() }, '清除已完成的任务'),
     ]));
     wrap.appendChild(down);
+
+    /* ---------- 可选组件 · FFmpeg ---------- */
+    const ffSec = this.section('可选组件 · FFmpeg', 'FFmpeg 由你自备，仅用于把 moov 在文件尾的 MP4 重排为 faststart（可拖动进度）。只复制音视频流，不转码；未配置时不影响播放与启动，也不会自动下载。');
+    this.toggleRow(ffSec, {
+      key: 'ffmpegRemux',
+      label: '启用 MP4 faststart 重排',
+      desc: '关闭时后端直接返回 disabled，不启动任何子进程',
+    });
+    this.ffmpegInput = el('input', {
+      class: 'settings__input', type: 'text', spellcheck: 'false',
+      placeholder: 'FFmpeg 绝对路径，例如 C:\\ffmpeg\\bin\\ffmpeg.exe',
+      'aria-label': 'FFmpeg 路径',
+    });
+    this.ffmpegInput.value = store.get('ffmpegPath') || '';
+    const probeFfmpeg = async () => {
+      const binPath = this.ffmpegInput.value.trim();
+      store.set({ ffmpegPath: binPath });
+      if (!binPath) {
+        this.ffmpegNote.textContent = '未配置：重排不可用，播放不受影响';
+        return;
+      }
+      this.ffmpegNote.textContent = '检测中…';
+      try {
+        const info = await api.ffmpegProbe(binPath);
+        this.ffmpegNote.textContent = info.available
+          ? `可用：${info.version || '已找到 FFmpeg'}`
+          : `不可用：${info.reason || '未找到 FFmpeg'}`;
+      } catch (e) {
+        this.ffmpegNote.textContent = `检测失败：${e.message}`;
+      }
+    };
+    ffSec.appendChild(el('div', { class: 'settings__addrow' }, [
+      this.ffmpegInput,
+      el('button', { class: 'btn', onclick: probeFfmpeg }, [icon('check'), '检测']),
+    ]));
+
+    this.remuxInput = el('input', {
+      class: 'settings__input', type: 'text', spellcheck: 'false',
+      placeholder: '待重排 MP4 绝对路径',
+      'aria-label': '待重排 MP4 路径',
+    });
+    this.remuxOutput = el('input', {
+      class: 'settings__input', type: 'text', spellcheck: 'false',
+      placeholder: '输出路径（留空 = 同名 .faststart.mp4）',
+      'aria-label': '重排输出路径',
+    });
+    const doRemux = async () => {
+      const input = this.remuxInput.value.trim();
+      const output = this.remuxOutput.value.trim()
+        || (input ? input.replace(/\.mp4$/i, '') + '.faststart.mp4' : '');
+      if (!input) {
+        this.onToast('请填写待重排的 MP4 路径');
+        return;
+      }
+      this.ffmpegNote.textContent = '重排中，最长等待 5 分钟…';
+      try {
+        const r = await api.ffmpegRemux(input, output, {
+          enabled: !!store.get('ffmpegRemux'),
+          ffmpegPath: this.ffmpegInput.value.trim(),
+        });
+        if (r.ok) {
+          this.ffmpegNote.textContent = `重排完成：${r.output}`;
+          this.onToast('MP4 已重排为 faststart');
+        } else {
+          this.ffmpegNote.textContent = `重排未执行：${r.reason}`;
+          this.onToast(`重排失败：${r.reason}`);
+        }
+      } catch (e) {
+        this.ffmpegNote.textContent = `重排失败：${e.message}`;
+        this.onToast(`重排失败：${e.message}`);
+      }
+    };
+    ffSec.appendChild(el('div', { class: 'settings__addrow' }, [
+      this.remuxInput,
+      this.remuxOutput,
+      el('button', { class: 'btn', onclick: doRemux }, [icon('refresh'), '开始重排']),
+    ]));
+    this.ffmpegNote = el('div', { class: 'settings__desc settings__proxystatus', text: '未检测 FFmpeg' });
+    ffSec.appendChild(this.ffmpegNote);
+    wrap.appendChild(ffSec);
+
+    /* ---------- 可选组件 · 插件 ---------- */
+    this.pluginsSection = new PluginsSection({
+      section: (title, desc) => this.section(title, desc),
+      toggleRow: (sec, opts) => this.toggleRow(sec, opts),
+      itemRow: (opts) => this.itemRow(opts),
+      onToast: (message, ms, type) => this.onToast(message, ms, type),
+    });
+    this.pluginsSection.mount(wrap);
 
     /* ---------- 平台健康 ---------- */
     const healthSec = this.section('平台健康', '定时探测各平台的搜索与取链是否能通。非官方接口随时可能变更，这里记录「哪个平台、哪一步、从什么时候开始失败」，播放报错时可以先来这里对照。');

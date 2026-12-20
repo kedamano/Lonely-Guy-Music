@@ -8,13 +8,13 @@
 
 在线网易云曲库 · 洛雪自定义音源 · 实时频谱 · 卡拉OK歌词 · 10 段均衡器 · 桌面歌词 · 本地音乐
 
-![Version](https://img.shields.io/badge/version-1.6.0-ff6a2c?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.7.0-ff6a2c?style=flat-square)
 
 
 
 ![Electron](https://img.shields.io/badge/Electron-44-47848F?style=flat-square\&logo=electron\&logoColor=white)
 
-![Tests](https://img.shields.io/badge/tests-636%20checks-passing-3fb950?style=flat-square)
+![Release gates](https://img.shields.io/badge/release%20gates-31%20passing-3fb950?style=flat-square)
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8957e5?style=flat-square)
 
@@ -88,6 +88,9 @@
 | 🎚 实时频谱   | Web Audio `AnalyserNode` 环形频谱 + 波形，无音频时待机动画                                      |
 | 🎛 图形均衡器  | 10 段 EQ，多套预设（流行/摇滚/人声/古典/低音增强…），真实作用于音频链路                                        |
 | 🌌 空间音频   | M/S 矩阵立体声加宽 + 卷积混响 + 低音增强 + 动态压缩，**5 套场景预设**（关闭 / 录音室 / 现场 / 耳机 / 夜间），宽度与混响强度可微调 |
+| 🔀 交叉淡变 · 无缝衔接 | 曲尾交叉淡变 **0.25–12s**（等功率 / 线性 / S 曲线），默认 `0` 秒保持硬切；开启后下一首预载进备用 deck，曲间不再等首包 |
+| 🥁 节拍分析 · AutoMix | 离线分析 BPM 与拍点并按曲目缓存 **30 天**；AutoMix 把淡变起点对齐拍点，可信度不足时静默回落普通淡变，不阻塞切歌 |
+| 🎧 听歌模式   | 舒缓 / 专注 / 驾驶 / 律动四套**增量**预设，只叠在现有音效场景之上、不覆盖手动参数；系统减少动态时自动关闭拍点脉冲 |
 | 🎤 卡拉OK歌词 | **逐字时间轴**（KRC / LRCX / YRC / QRC / TTML）按词跟唱，逐字流光扫过 + 当前行缩放，点击任意行跳转播放；普通 LRC 退回整行均分 |
 | 📄 逐字歌词格式 | 自动识别酷狗 KRC、酷我 LRCX、QQ 音乐 YRC·QRC，TTML 需自备模板（设置页填写，含 `{id}`）；解码失败静默回落普通 LRC |
 | 🖥 桌面歌词   | 独立无边框透明置顶窗口，三色自定义、字号/加粗/对齐可调、可鼠标穿透                                               |
@@ -110,6 +113,9 @@
 | 🎭 4 套强调色 | 信号琥珀 / 霓虹紫 / 电子青 / 玫红，全站色彩由 CSS `color-mix` 派生，切换无死角       |
 | 🪶 性能友好   | 6 档字号、4 档窗口尺寸、动画可关（低性能设备更流畅）                               |
 | 💾 存储管理   | 设置页显示磁盘缓存占用，一键清理；超上限（256MB～2GB / 不限）自动裁剪，**只删缓存不动登录与音源配置** |
+| 🧩 可选 FFmpeg | 用户自备二进制、默认关闭；只做 `-c copy -movflags +faststart` 重排（**不转码**），未配置时播放链路完全不受影响 |
+| 🔌 本地插件   | 能力白名单（曲目事件 / 歌词 / 通知 / 变量），每个插件独立 `vm` 上下文、默认关闭；**不是安全沙箱**，只应加载可信插件 |
+| 🔒 加密音频解码 | 服务端库支持 ncm / qmc / kwm / tm2 / tm6 与汽水 MP4 `cenc`；`cbcs` 与 DRM 明确不支持，**当前尚未接入播放器**（见 FAQ） |
 | ⚡ 预取下一首   | 开播 3 秒后静默解析下一首并预载前 1.5MB，切歌几乎立刻出声；每首多约 1.5MB 流量，可一键关闭      |
 
 ### 🛡 可靠性细节
@@ -343,16 +349,16 @@ QQ / 酷狗 / 酷我 / 咪咕曲目的播放地址不强依赖网易云，也不
 
 ## 🧪 UI 回归测试
 
-基于 Playwright 的真实交互回归（共 **636 项断言**）：
+发版门禁由 31 个 node-only 脚本组成，共 **982 项可复现断言**；需要 Electron / Playwright 的 UI 回归仍按下方命令在本地单独运行。
 
 ```bash
 npm start                        # 或 ENABLE_NCM=0 node server/index.js
 node scripts/ui-check.js         # 104 项交互检查 + 截图
-node scripts/ui-smoke.js         # 74 项全量冒烟（封面加载/分页/设置/语言切换/缓存/预取…）
+node scripts/ui-smoke.js         # 72 项全量冒烟（封面加载/分页/设置/语言切换/缓存/预取…）
 node scripts/proxy-check.js      # 12 项代理机制单测
 node scripts/search-guide-check.js # 19 项搜索引导与多语言检查
 node scripts/platform-search-check.js --offline # 51 项聚合搜索/取链校验（归一化/合并/探测/SSRF）
-node scripts/platform-url-check.js # 19 项多平台取链（匹配打分 + 酷狗直链 + 四级兜底）
+node scripts/platform-url-check.js # 12 项多平台取链（匹配打分 + 酷狗直链 + 四级兜底）
 node scripts/version-check.js     # 5 项版本号契约（主进程/渲染层不重复加 v）
 node scripts/source-search-check.js # 23 项音源搜索（并行回退 + 能力查询 + 汽水）
 node scripts/lx-url-validate-check.js # 10 项音源取链 URL 校验（坏链拦截 + 换源兜底 + 负缓存）
@@ -362,7 +368,7 @@ node scripts/cloud-playlist-check.js # 47 项云端歌单编辑（NCM 写接口�
 node scripts/np-overlay-check.js # 26 项详情页隔离（不透明底色 + 层叠层级 + 淡入不露底 + 队列/迷你模式不回归）
 GUMAN_NP_URL=http://127.0.0.1:3000/ node scripts/np-overlay-check.js # 另加 7 项真实 Chromium 命中测试
 node scripts/signing-check.js    # 52 项签名配置（状态机 + entitlements + 证书不入库 + CI 注入 + 配置命名）
-node scripts/ci-gate-check.js    # 47 项发版门禁契约（needs 依赖 + 聚合清单 + secrets 注入 + README 版本同步）
+node scripts/ci-gate-check.js    # 64 项发版门禁契约（needs 依赖 + 聚合清单 + secrets 注入 + README 版本同步）
 node scripts/tray-menu-check.js  # 14 项托盘菜单（图标表 + 播放态图标切换 + 菜单项与 IPC 通路 + 模板不串味）
 node scripts/hero-pages-check.js # 47 项歌手 / 专辑详情页契约（路由 + 数据归一 + 曲目表 + 空态 + 文案规范）
 node scripts/source-vars-check.js    # 29 项音源用户变量（@userVariables 解析 + 归一 + 掩码 + 必填）
@@ -371,8 +377,19 @@ node scripts/source-order-check.js   # 11 项音源优先级（配置顺序 + re
 node scripts/lyrics-formats-check.js # 32 项逐字歌词格式（KRC / LRCX / YRC / QRC + 自动识别）
 node scripts/karaoke-check.js        # 17 项逐字进度（行进度 + 词进度 + 越界夹紧）
 node scripts/ttml-check.js           # 9 项 TTML 取词（模板校验 + 缓存 TTL + 失败不缓存）
-npm run check:syntax             # 81 个 JS 文件语法检查（跨平台，Node 实现）
-npm run check:all               # 发版门禁：聚合 20 个 node-only 回归脚本，任一失败即退出非零
+node scripts/crossfade-check.js      # 47 项交叉淡变曲线（等功率 / 线性 / S 曲线 + 窗口夹紧）
+node scripts/crossfade-wiring-check.js # 36 项双实例接线契约（活跃 deck + 事件守卫 + 释放 + 睡眠互斥）
+node scripts/beat-check.js           # 23 项节拍分析（包络 / 拍点 / BPM / 拍点网格）
+node scripts/beat-cache-check.js     # 21 项节拍缓存（键格式 + 30 天 TTL + 损坏 JSON + 截断）
+node scripts/automix-check.js        # 31 项 AutoMix（拍点对齐 + 偏移上限 + 三分支决策 + 回落）
+node scripts/listening-modes-check.js # 42 项听歌模式（增量参数 + 脉冲 + 减少动态 + 安全夹紧）
+node scripts/ncm-check.js            # 51 项 ncm 容器（双向自测 + SHA-256 钉死 + 截断）
+node scripts/mp4-cenc-check.js       # 40 项汽水 MP4-CENC（多 mdat + subsample + cbcs 拒绝）
+node scripts/qmc-check.js            # 55 项 qmc / tm2 / kwm（表双射 + 256 往返 + 容器头）
+node scripts/ffmpeg-check.js         # 37 项 FFmpeg 重排（参数固定 + 超时 + 路径穿越 + .part 清理）
+node scripts/plugins-check.js        # 57 项插件宿主（白名单 + 超长拒绝 + 定时器清理 + innerHTML 断言）
+npm run check:syntax             # 110 个 JS 文件语法检查（跨平台，Node 实现）
+npm run check:all               # 发版门禁：聚合 31 个 node-only 回归脚本，任一失败即退出非零
 npx electron scripts/tray-check.js # 15 项托盘图标（ICO 空图回归 + 真实托盘坐标 + 托盘菜单构建）
 npx electron scripts/cache-check.js # 7 项磁盘缓存（写入 → 统计 → 清理 → 幂等）
 node scripts/cache-e2e.js         # 7 项真机存储区验证（需图形界面，走完整 IPC）
@@ -398,9 +415,12 @@ node scripts/cache-e2e.js         # 7 项真机存储区验证（需图形界面
 - [x] **托盘菜单重做**：自绘单色图标替代 emoji，播放/暂停随播放状态换图标，菜单项与播放器共用一条 IPC 通路，迷你模式与显示/隐藏分离
 - [x] **歌手 / 专辑详情页**：歌手页（头像 + 简介 + 热门歌曲 + 全部专辑）与专辑页（封面 + 发行信息 + 整轨列表），都可一键播放全部 / 加入队列
 - [x] **动态主题**：封面取色写入 `--pal-*`，侧栏光晕、播放条、歌词页背景与频谱联动，设置页可关闭
-- [x] **发版测试门禁**：tag 触发的 release 流水线自带 `test` job（语法检查 + 20 个 node-only 回归脚本），三平台构建与发布均 `needs: test`，测试不过绝不出包
+- [x] **发版测试门禁**：tag 触发的 release 流水线自带 `test` job（语法检查 + 31 个 node-only 回归脚本），三平台构建与发布均 `needs: test`，测试不过绝不出包
 - [x] **音源导入对齐**：用户变量表单（`@userVariables`，孤男扩展）、`updateAlert` 更新提醒、音源优先级排序
 - [x] **逐字歌词对齐**：KRC / LRCX / YRC / QRC 解码 + TTML 外挂模板 + 按词时间轴的逐字流光
+- [x] **播放引擎对齐**：双 deck 交叉淡变（等功率 / 线性 / S 曲线）、无缝衔接、离线节拍分析与 AutoMix 拍点对齐
+- [x] **听歌模式**：舒缓 / 专注 / 驾驶 / 律动四套增量音效预设，随节拍脉冲并与减少动态设置联动
+- [x] **可选媒体与扩展能力**：加密音频解码库（ncm / qmc / kwm / tm2 / tm6 / MP4-CENC）、用户自备 FFmpeg 的 faststart 重排、受限本地插件宿主
 - [x] **代码签名 / 公证链路**：`electron-builder.config.js` 按凭据动态启用 Windows SHA256 + RFC3161 时间戳签名、macOS Developer ID + hardened runtime + 公证；未配置证书时自动降级为未签名构建，证书绝不入库
 
 已支持 ✅：应用内自动更新（`electron-updater` + GitHub Releases 源，发布新版本后启动即提示）
@@ -460,7 +480,7 @@ node scripts/cache-e2e.js         # 7 项真机存储区验证（需图形界面
 <details>
 <summary><b>支持加密音频解密 / AutoMix 吗？</b></summary>
 
-目前都不支持。加密音频（ncm / qmc / tm2 / kwm）没有内置解密，只有音源脚本在自己的 `lx.utils.crypto` 里自行解密才可能拿到明文；AutoMix / 节拍分析 / 交叉淡变也尚未实现。
+加密音频已在服务端库中支持 ncm / qmc / kwm / tm2 / tm6 与汽水 MP4 `cenc`，但**尚未接入播放器**：当前只有解码库与 node 门禁，没有导入入口或播放链路；`cbcs` 与 DRM 不支持。AutoMix、离线节拍分析、交叉淡变和无缝衔接已实现，其中交叉淡变默认 `0` 秒、AutoMix 默认关闭，需要在设置页显式开启。
 </details>
 
 ---

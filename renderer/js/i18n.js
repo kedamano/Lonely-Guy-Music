@@ -155,6 +155,8 @@ const ZH_TW = {
   // 音效
   日志目录: '日誌目錄', '运行日志仅保存在本机，排查故障时提供给开发者': '執行日誌僅保存在本機，排查故障時提供給開發者',
   音效: '音效', 空间宽度: '空間寬度', 混响强度: '殘響強度', 恢复场景默认: '恢復場景預設',
+  听歌模式: '聽歌模式', 舒缓: '舒緩', 专注: '專注', 驾驶: '駕駛', 律动: '律動',
+  '叠加在场景之上，随节拍律动': '疊加在場景預設之上，隨節拍律動',
   关闭: '關閉', 录音室: '錄音室', 现场: '現場', 耳机: '耳機', 夜间: '夜間',
   '空间音频与场景预设直接作用于 Web Audio 音频链，播放中即时生效；与上面的 10 段均衡器叠加使用。': '空間音訊與場景預設直接作用於 Web Audio 音訊鏈，播放中即時生效；與上方的 10 段等化器疊加使用。',
   '原始音频直通，不做任何染色': '原始音訊直通，不做任何染色',
@@ -584,6 +586,8 @@ const EN = {
   // 音效
   日志目录: 'Log directory', '运行日志仅保存在本机，排查故障时提供给开发者': 'Logs are stored locally only — share them with the developer when troubleshooting.',
   音效: 'Sound FX', 空间宽度: 'Stereo width', 混响强度: 'Reverb', 恢复场景默认: 'Reset to scene defaults',
+  听歌模式: 'Listening mode', 舒缓: 'Relax', 专注: 'Focus', 驾驶: 'Drive', 律动: 'Pulse',
+  '叠加在场景之上，随节拍律动': 'Stacks on the scene preset and follows the beat',
   关闭: 'Off', 录音室: 'Studio', 现场: 'Live', 耳机: 'Headphones', 夜间: 'Night',
   '空间音频与场景预设直接作用于 Web Audio 音频链，播放中即时生效；与上面的 10 段均衡器叠加使用。': 'Spatial audio and scene presets run on the Web Audio graph and apply instantly during playback, stacking on top of the 10-band EQ above.',
   '原始音频直通，不做任何染色': 'Bit-transparent passthrough, no coloration',

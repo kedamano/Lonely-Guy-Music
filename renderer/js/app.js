@@ -3,6 +3,8 @@ import { store, EQ_FREQS, EQ_PRESETS, EQ_PRESET_LABELS } from './store.js';
 import { api, normalizeTrack, normalizePlaylist } from './api.js';
 import { Player } from './player.js';
 import { createVisualizer } from './visualizer.js';
+import { analyzeTrack, readTrackBeat } from './beat-analyzer.js';
+import { resolveMode, pulseAt, currentMotion, nextMode } from './listening-modes.js';
 import { startAmbient, stopAmbient } from './ambient.js';
 import { activeLine, parseLRC } from './lyrics.js';
 import { lineProgress, wordProgress } from './karaoke.js';
@@ -22,6 +24,36 @@ const $ = (id) => document.getElementById(id);
 const view = $('view');
 const player = new Player();
 let viz = null;
+
+// 听歌模式的律动脉冲：复用可视化器已有的平滑能量，绝不另建 AnalyserNode。
+// 关闭动画或系统减少动态时返回 0，静态光晕仍由 listeningGlow() 提供。
+function listeningPulse() {
+  if (!viz || !currentMotion()) return 0;
+  const mode = resolveMode(store.get('listeningMode'));
+  if (!mode.pulse) return 0;
+  const beat = player.current ? readTrackBeat(player.current) : null;
+  if (!beat || !(beat.bpm > 0)) return 0;
+  const raw = pulseAt(player.audio?.currentTime || 0, beat, viz.energy);
+  return Math.min(1, raw * (0.45 + mode.pulse));
+}
+
+function listeningGlow() {
+  return resolveMode(store.get('listeningMode')).glow;
+}
+
+// 迷你窗只留一个模式徽标：非迷你模式由 CSS 隐藏，不额外堆界面
+function paintModeBadge() {
+  const btn = $('pbMode');
+  if (!btn) return;
+  const key = store.get('listeningMode');
+  const mode = resolveMode(key);
+  const active = !!mode.icon;
+  btn.hidden = !active;
+  btn.dataset.mode = key;
+  btn.title = active ? `听歌模式：${mode.label}（点击切换）` : '';
+  btn.setAttribute('aria-label', active ? btn.title : '听歌模式');
+  if (active) setIcon(btn, mode.icon.replace(/^i-/, ''));
+}
 let lyricEls = [];
 let lastLyricIdx = -1;
 let routeToken = 0;
@@ -2778,13 +2810,45 @@ async function openMood(keyword) {
 }
 
 /* ---------------- 播放器事件 → UI ---------------- */
+let beatAnalysisKey = '';
+function scheduleBeatAnalysis() {
+  const track = player.current;
+  if (!track) return;
+  const key = trackKey(track);
+  if (key === beatAnalysisKey || track.source === 'local') return;
+  const url = player.audio.currentSrc || player.audio.src;
+  if (!url) return;
+  beatAnalysisKey = key;
+  analyzeTrack(track, url, { enabled: !!store.get('beatAnalysis') }).then((result) => {
+    if (!result.ok || player.current !== track) return;
+    window.dispatchEvent(new CustomEvent('guman:beat', {
+      detail: { key, track, data: result.data, cached: !!result.cached },
+    }));
+  }).catch(() => { /* 后台分析失败静默，不影响播放 */ });
+}
+
+// 插件事件：曲目与歌词只做只读分发，插件异常不能打断播放、歌词或其它事件处理
+async function dispatchPlugins(event, payload) {
+  try {
+    const r = await api.pluginDispatch(event, payload);
+    for (const n of r?.notifications || []) {
+      toast(`${n.pluginName || '插件'}：${n.text}`, 3600);
+      window.gm?.notifySystem?.(n.pluginName || '孤男音乐插件', n.text);
+    }
+  } catch (_) {
+    // 插件失败不影响播放
+  }
+}
+
 player.on('trackchange', (t) => {
+  beatAnalysisKey = '';
   updateNowPlaying(t);
   updateActiveRows();
   renderQueue();
   updateStageLive(!player.audio.paused);
   // 托盘菜单顶部展示当前曲目 + 托盘悬浮提示（曲目为空时回落成「未在播放」）
   window.gm?.reportTrack?.(t?.name || '', t?.artist || '');
+  dispatchPlugins('trackChange', { track: t });
   const src = $('pbSource');
   if (src) src.textContent = ''; // 新歌取链完成前不显示上一首的来源
   if ($('np').classList.contains('open')) {
@@ -2820,8 +2884,14 @@ player.on('time', (cur, dur) => {
   updateLyric(cur);
   if (queueOpen) paintQueueNow();
   updateTaskbarProgress(cur, dur);
+  scheduleBeatAnalysis();
 });
-player.on('lyric', (lines) => renderLyrics(lines));
+player.on('lyric', (lines) => {
+  renderLyrics(lines);
+  dispatchPlugins('lyric', {
+    text: (lines || []).map((line) => line.text || '').join('\n'),
+  });
+});
 // 取链降级提示（QQ → 酷狗同曲）：轻提示，不打断播放
 player.on('notice', (m) => { if (m && m.text) toast(m.text, 4200); });
 // 实际播放来源：播放条小字，透明化「点的是 A 平台，实际用了哪个源」
@@ -2868,6 +2938,54 @@ player.on('sleepend', () => {
   resetSleepUI('已淡出并暂停');
   toast('睡眠定时结束，音乐已淡出');
 });
+
+/* ---------- AutoMix 徽章 ---------- */
+let automixBadgeTimer = null;
+function hideAutomixBadge(animate = false) {
+  const badge = $('automixBadge');
+  if (!badge) return;
+  clearTimeout(automixBadgeTimer);
+  automixBadgeTimer = null;
+  if (!animate) {
+    badge.hidden = true;
+    badge.classList.remove('is-hiding');
+    return;
+  }
+  badge.classList.add('is-hiding');
+  automixBadgeTimer = setTimeout(() => {
+    badge.hidden = true;
+    badge.classList.remove('is-hiding');
+    automixBadgeTimer = null;
+  }, 320);
+}
+function showAutomixBadge(detail) {
+  const badge = $('automixBadge');
+  if (!badge) return;
+  clearTimeout(automixBadgeTimer);
+  const bpm = Math.round(Number(detail?.bpm) || 0);
+  const text = $('automixBadgeText');
+  if (text) text.textContent = bpm > 0 ? `AUTO MIX · ${bpm} BPM` : 'AUTO MIX';
+  badge.classList.remove('is-hiding');
+  badge.hidden = false;
+  // 重触发入场动画，让连续两次混音也有明确的视觉反馈
+  badge.style.animation = 'none';
+  void badge.offsetWidth;
+  badge.style.animation = '';
+  automixBadgeTimer = setTimeout(() => hideAutomixBadge(true), 6000);
+}
+window.addEventListener('guman:automix', (e) => showAutomixBadge(e.detail));
+player.on('trackchange', () => hideAutomixBadge());
+{
+  const badge = $('automixBadge');
+  badge?.addEventListener('click', () => {
+    store.set({ automix: false });
+    player.cancelAutoMix();
+    hideAutomixBadge();
+    toast('已关闭 AutoMix', 2200);
+    window.dispatchEvent(new CustomEvent('guman:setting', { detail: { key: 'automix', value: false } }));
+    if (currentRoute === 'settings') renderSettings();
+  });
+}
 
 function updateNowPlaying(t) {
   const key = trackKey(t);
@@ -3472,6 +3590,7 @@ function setupStage() {
 
 function setStage(open, persist = true) {
   $('app').classList.toggle('stage-open', open);
+  document.body.classList.toggle('stage-open', open);
   $('stage').setAttribute('aria-hidden', open ? 'false' : 'true');
   $('btnStage').classList.toggle('is-active', open);
   if (persist) store.set({ stageOpen: open });
@@ -3630,6 +3749,12 @@ function bindControls() {
 
   $('btnMini').onclick = toggleMini;
   $('btnMini2').onclick = toggleMini;
+  $('pbMode').onclick = () => {
+    const next = nextMode(store.get('listeningMode'));
+    store.set({ listeningMode: next });
+    window.dispatchEvent(new CustomEvent('guman:setting', { detail: { key: 'listeningMode', value: next } }));
+    toast(`听歌模式：${resolveMode(next).label}`);
+  };
   $('brandBtn').onclick = () => navigate('discover');
   $('titleNp').onclick = openNp;
 
@@ -3907,7 +4032,20 @@ function applySetting(key, value) {
     case 'fxScene':
     case 'fxWidth':
     case 'fxReverb':
-      player.applyFx(); // 音效链参数即时生效
+      player.applyFx(viz ? viz.energy : 0); // 音效链参数即时生效
+      break;
+    case 'listeningMode':
+      // 模式只改 FX 参数与可视化表现，不重建 AudioContext、不打断播放
+      player.applyFx(viz ? viz.energy : 0);
+      paintModeBadge();
+      break;
+    case 'automix':
+    case 'automixMinConfidence':
+      // 关掉 AutoMix 或调整可信度阈值时，作废当前曲目的拍点计划
+      player.cancelAutoMix();
+      break;
+    case 'crossfadeSec':
+      if (!(Number(value) > 0)) player.cancelAutoMix();
       break;
     case 'downloadEnabled':
       if ($('npDownload')) $('npDownload').style.display = value ? '' : 'none';
@@ -4239,6 +4377,7 @@ async function showUpdateAlerts() {
 
 async function boot() {
   hydrateIcons();
+  paintModeBadge();
 
   await refreshMode();
   setInterval(refreshMode, 3000);
@@ -4297,9 +4436,13 @@ async function boot() {
   // 可视化（分析器在首次播放时创建）
   player.on('trackchange', () => {
     if (player.analyser && !viz) {
-      viz = createVisualizer($('viz'), player.analyser);
+      viz = createVisualizer($('viz'), player.analyser, {
+        getPulse: listeningPulse,
+        getGlow: listeningGlow,
+      });
       viz.start();
     }
+    player.applyFx(viz ? viz.energy : 0);
   });
 
   // 桌面歌词：设置开启时随启动打开

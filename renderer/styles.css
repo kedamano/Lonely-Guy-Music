@@ -613,6 +613,33 @@ body::after {
 .fx-card__name { font-size: 13px; font-weight: 600; color: var(--text); }
 .fx-card.is-active .fx-card__name { color: var(--accent); }
 .fx-card__desc { font-size: 11.5px; color: var(--faint); line-height: 1.5; }
+/* 听歌模式：与场景预设叠加的胶囊条 */
+.fx-modes { margin: 2px 0 14px; }
+.fx-modes__head {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 9px;
+}
+.fx-modes__hint { font-size: 11.5px; color: var(--faint); }
+.fx-modes__list { display: flex; flex-wrap: wrap; gap: 8px; }
+.fx-mode {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 13px; border-radius: 999px; cursor: pointer; line-height: 1;
+  font-size: 12.5px; color: var(--muted);
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  border: 1px solid var(--border);
+  transition: border-color var(--dur-fast), background var(--dur-fast), color var(--dur-fast), transform var(--dur-fast);
+}
+.fx-mode__ico { width: 14px; height: 14px; opacity: .72; }
+.fx-mode:hover {
+  color: var(--text); border-color: var(--accent-line); transform: translateY(-1px);
+}
+.fx-mode:active { transform: translateY(0) scale(.975); }
+.fx-mode.is-active {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+.fx-mode.is-active .fx-mode__ico { opacity: 1; }
 .fx-slider { margin-bottom: 16px; }
 .fx-slider__head {
   display: flex; align-items: baseline; justify-content: space-between;
@@ -621,6 +648,15 @@ body::after {
 .fx-slider__val { font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
 .fx-slider input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
 .fx-actions { display: flex; gap: 8px; margin-top: 2px; }
+/* ---------- 播放设置：交叉淡变滑块 ---------- */
+.xf-slider { margin: 14px 0 18px; transition: opacity var(--dur-fast); }
+.xf-slider__head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  margin-bottom: 8px;
+}
+.xf-slider__val { font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+.xf-slider input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+.xf-slider.is-off { opacity: .55; }
 .guide-head__clear {
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 12px; color: var(--faint); background: none; border: none; cursor: pointer;
@@ -1086,6 +1122,7 @@ select option:disabled { background: var(--surface-2); color: var(--faint); }
 .settings__empty { font-size: 12.5px; color: var(--muted); border: 1px dashed var(--border-strong); border-radius: 12px; padding: 30px; text-align: center; }
 .settings__proxystatus { margin: 0; font-size: 12px; }
 .settings__proxystatus.is-ok { color: var(--accent); }
+.settings__proxystatus.is-error { color: var(--danger); }
 /* QQ 登录态：整段 Cookie 输入区 */
 .qqauth__field { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
 .qqauth__textarea {
@@ -1138,6 +1175,8 @@ select option:disabled { background: var(--surface-2); color: var(--faint); }
 .settings__item-label { font-size: 13px; color: var(--text); display: block; }
 .settings__item-desc { font-size: 11.5px; color: var(--faint); margin-top: 2px; line-height: 1.5; }
 .settings__item-ctrl { flex: none; display: flex; align-items: center; gap: 8px; }
+  .settings__item.is-disabled { opacity: .48; }
+  .settings__item.is-disabled .settings__item-ctrl { pointer-events: none; }
 
 /* 分段控件（窗口尺寸 / 字体大小 / 对齐方式 / 命名方式） */
 .seg { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 2px; }
@@ -1474,10 +1513,13 @@ body.mini .dlpanel { display: none !important; }
 
 /* ---------- 音源更新提醒（右下角浮层） ---------- */
 .alertdock {
-  position: fixed; right: 20px; bottom: calc(var(--playerbar-h) + 18px); z-index: 60;
+  position: fixed; right: 20px; bottom: calc(var(--playerbar-h) + 18px); z-index: 18;
   display: flex; flex-direction: column; gap: 10px; width: min(340px, calc(100vw - 40px));
-  pointer-events: none;
+  pointer-events: none; transition: right var(--dur) var(--ease);
 }
+/* 声场面板展开时把提醒让到面板左侧，避免盖住面板底部的配色/操作按钮 */
+body.stage-open .alertdock { right: calc(var(--stage-w) + 20px); }
+@media (max-width: 900px) { body.stage-open .alertdock { right: 360px; } }
 .alertcard {
   pointer-events: auto; padding: 12px 13px; border-radius: 14px;
   background: var(--surface-2); border: 1px solid var(--accent-line);
@@ -1563,6 +1605,7 @@ body.mini .dlpanel { display: none !important; }
 }
 .seek:hover .seek__knob, .seek.is-dragging .seek__knob, .seek:focus-visible .seek__knob { transform: translate(-50%, -50%) scale(1); }
 .pb__right { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.pb__right > #pbMode { display: none; }
 .vol { display: flex; align-items: center; gap: 6px; margin-left: 2px; }
 .vol__slider { width: 88px; height: 5px; border-radius: 99px; background: var(--surface-3); position: relative; cursor: pointer; touch-action: none; }
 .vol__slider::before { content: ''; position: absolute; left: 0; right: 0; top: -9px; bottom: -9px; } /* 扩大命中区 */
@@ -1574,6 +1617,45 @@ body.mini .dlpanel { display: none !important; }
   display: grid; place-items: center; line-height: 1; border: 2px solid var(--bg);
 }
 .badge.is-zero { display: none; }
+
+/* ---------- AutoMix 徽章 ---------- */
+.automix-badge {
+  position: absolute; top: 8px; right: 18px; z-index: 4;
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 21px; padding: 0 9px; border-radius: 99px;
+  border: 1px solid var(--accent-line);
+  background: color-mix(in srgb, var(--accent) 10%, rgba(13, 12, 10, .82));
+  color: var(--accent); font-family: var(--font-mono); font-size: 9.5px;
+  letter-spacing: .12em; text-transform: uppercase; white-space: nowrap;
+  box-shadow: 0 0 14px -5px var(--accent-soft);
+  animation: automixIn .34s var(--ease) both;
+}
+.automix-badge[hidden] { display: none; }
+.automix-badge:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, rgba(13, 12, 10, .86));
+  box-shadow: 0 0 18px -4px var(--accent-soft);
+}
+.automix-badge:active { transform: scale(.96); }
+.automix-badge.is-hiding { animation: automixOut .3s var(--ease) both; }
+.automix-badge__dot {
+  width: 5px; height: 5px; border-radius: 50%; background: currentColor;
+  box-shadow: 0 0 8px currentColor; animation: automixPulse 1.6s ease-in-out infinite;
+}
+@keyframes automixIn {
+  from { opacity: 0; transform: translateY(-5px) scale(.9); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes automixOut {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-4px) scale(.94); }
+}
+@keyframes automixPulse {
+  0%, 100% { opacity: .55; transform: scale(.9); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+[data-anim="off"] .automix-badge,
+[data-anim="off"] .automix-badge__dot { animation: none !important; }
 
 /* ---------- 声场面板 ---------- */
 .stage {
@@ -1894,10 +1976,13 @@ body.mini #btnShuffle, body.mini #btnRepeat, body.mini #btnLyric, body.mini #btn
 body.mini .vol { display: none; }
 body.mini .playbtn { width: 42px; height: 42px; }
 body.mini .pb__right { gap: 0; display: flex; }
-body.mini .pb__right > :not(#btnMini2) { display: none; }
+body.mini .pb__right > :not(#btnMini2):not(#pbMode) { display: none; }
 body.mini #btnMini2 { display: inline-flex; }
+/* 听歌模式徽标只在迷你窗露出：常规播放条不额外堆入口 */
+body.mini .pb__right > #pbMode:not([hidden]) { display: inline-flex; }
 body.mini .pb__track { min-width: 0; }
 body.mini .pb__track .iconbtn { display: none; }
+body.mini .automix-badge { display: none !important; }
 /* 迷你窗按钮更小，焦点环收紧一点，避免贴边被裁掉 */
 body.mini .iconbtn:focus-visible,
 body.mini .playbtn:focus-visible { outline-offset: 0; }

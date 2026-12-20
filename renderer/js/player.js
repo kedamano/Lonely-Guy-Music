@@ -4,6 +4,11 @@ import { attachTranslation, parseLyricAuto } from './lyrics.js';
 import { store, EQ_FREQS } from './store.js';
 import { trackKey } from './ui.js';
 import { accountState } from './account.js';
+import { curveTable, fadeWindow, shouldStartFade, MIN_FADE } from './crossfade.js';
+import { planMix, mixDecision, AUTOMIX_MIN_CONFIDENCE } from './automix.js';
+import { analyzeTrack, readTrackBeat } from './beat-analyzer.js';
+import { beatGrid } from './beat.js';
+import { modeParams } from './listening-modes.js';
 
 // 音效场景预设：bass 低音增益(dB) / width 立体声宽度倍数 / wet 混响量 / comp 压缩强度(0-1)
 export const FX_SCENES = {
@@ -22,11 +27,20 @@ const AUDIO_CT = {
 
 export class Player {
   constructor() {
-    this.audio = new Audio();
-    this.audio.preload = 'auto';
-    this.audio.crossOrigin = 'anonymous';
-    this.audio.volume = 1; // 音量统一由 Web Audio gain 控制，避免双重衰减
-    this.ctx = null; this.source = null; this.analyser = null; this.gain = null; this.eqNodes = [];
+    // 双 deck：A/B 各持一个 <audio>，共享同一条 Web Audio 效果链。
+    // this.audio 始终指向当前活跃 deck，app.js 这类外部调用方无需改动。
+    this.decks = {};
+    this.deck = 'A';
+    this.crossfade = null;      // 正在进行的交叉淡变 { prev, next, fadeSec, curve, timer }
+    this._xfPlan = null;        // 已解析好、等待淡变窗口的下一首
+    this._amPlan = null;        // 当前曲目的 AutoMix 计划缓存 { key, sec, plan, skipped }
+    this._xfPreparing = false;  // 下一首正在取链
+    this._xfStarting = false;   // 淡变正在起播（play() 尚未 resolve）
+    this._xfGen = 0;            // 手动切歌会作废尚未完成的淡变
+    this._initDeck('A');
+    this._initDeck('B');
+    this.audio = this.decks.A.el;
+    this.ctx = null; this.source = null; this.bus = null; this.analyser = null; this.gain = null; this.eqNodes = [];
     this.eqGains = store.get('eqGains').slice();
     this.queue = []; this.index = -1; this.current = null; this.lyricLines = [];
     this.listeners = {};
@@ -42,31 +56,65 @@ export class Player {
   on(ev, cb) { (this.listeners[ev] = this.listeners[ev] || []).push(cb); return this; }
   emit(ev, ...a) { (this.listeners[ev] || []).forEach((cb) => { try { cb(...a); } catch (e) { console.error(e); } }); }
 
+  // 建 deck：第一次调用创建 <audio>，音频上下文就绪后再补 source/gain 节点（幂等）
+  _initDeck(name) {
+    let deck = this.decks[name];
+    if (!deck) {
+      const el = new Audio();
+      el.preload = 'auto';
+      el.crossOrigin = 'anonymous';
+      el.volume = 1; // 音量统一由 Web Audio gain 控制，避免双重衰减
+      deck = this.decks[name] = { name, el, source: null, gain: null };
+    }
+    if (this.ctx && !deck.source) {
+      deck.source = this.ctx.createMediaElementSource(deck.el);
+      deck.gain = this.ctx.createGain();
+      deck.gain.gain.value = this.decks[this.deck] === deck ? 1 : 0;
+      deck.source.connect(deck.gain);
+      deck.gain.connect(this.bus);
+    }
+    return deck;
+  }
+
   _wireAudio() {
-    this.audio.addEventListener('timeupdate', () => {
-      this.emit('time', this.audio.currentTime, this.duration);
+    Object.values(this.decks).forEach((deck) => this._wireDeck(deck));
+  }
+
+  // 每个 deck 一套监听；非活跃 deck 的事件一律丢弃（淡出中的旧曲不能改 UI 状态）
+  _wireDeck(deck) {
+    const el = deck.el;
+    const active = () => this.decks[this.deck] === deck;
+    el.addEventListener('timeupdate', () => {
+      if (!active()) return;
+      this.emit('time', el.currentTime, this.duration);
       this._updatePositionState();
       this._saveProgress();
       this._maybeScrobble();
+      this._maybeCrossfade();
     });
-    this.audio.addEventListener('loadedmetadata', () => {
-      this.emit('time', this.audio.currentTime, this.duration);
+    el.addEventListener('loadedmetadata', () => {
+      if (!active()) return;
+      this.emit('time', el.currentTime, this.duration);
     });
-    this.audio.addEventListener('play', () => {
+    el.addEventListener('play', () => {
+      if (!active()) return;
       this.emit('playstate', true);
       this._setPreventSleep(true);
     });
-    this.audio.addEventListener('pause', () => {
+    el.addEventListener('pause', () => {
+      if (!active()) return;
       this.emit('playstate', false);
       this._setPreventSleep(false);
     });
-    this.audio.addEventListener('ended', () => {
+    el.addEventListener('ended', () => {
+      if (!active()) return;
       this._reportScrobble(); // 播完补报一次，覆盖时长不足阈值的短歌
       this._onEnded();
     });
-    this.audio.addEventListener('error', () => {
+    el.addEventListener('error', () => {
+      if (!active()) return;
       if (this._retrying || this._reportedFail) return; // 重试中或已报过，避免重复弹提示
-      if (this.audio.error) {
+      if (el.error) {
         const name = this.current?.name ? `《${this.current.name}》` : '';
         this._failWith(`${name}音频加载失败（链接可能已失效），试试下一首`);
       }
@@ -170,20 +218,25 @@ export class Player {
     if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     this.ctx = new AC();
-    this.source = this.ctx.createMediaElementSource(this.audio);
     this.analyser = this.ctx.createAnalyser();
     this.analyser.fftSize = 2048;
     this.analyser.smoothingTimeConstant = 0.82;
     this.gain = this.ctx.createGain();
     this.gain.gain.value = this._targetGain();
 
-    // 音频链：source → 低音增强 → 10 段 EQ → M/S 宽度 → 干/湿(混响) → 压缩 → 分析 → 主音量 → 输出
+    // 汇流点：两个 deck 各自经 deckGain 汇入 bus，再走同一条效果链
+    this.bus = this.ctx.createGain();
+    this._initDeck('A');
+    this._initDeck('B');
+    this.source = this.decks[this.deck].source;
+
+    // 音频链：bus → 低音增强 → 10 段 EQ → M/S 宽度 → 干/湿(混响) → 压缩 → 分析 → 主音量 → 输出
     this.bassNode = this.ctx.createBiquadFilter();
     this.bassNode.type = 'lowshelf';
     this.bassNode.frequency.value = 160;
     this.bassNode.gain.value = 0;
 
-    let node = this.source;
+    let node = this.bus;
     node.connect(this.bassNode);
     node = this.bassNode;
     this.eqNodes = [];
@@ -264,18 +317,24 @@ export class Player {
     return buf;
   }
 
-  /** 应用当前音效设置（场景预设 + 用户覆盖值）；设置页调用，播放中即时生效 */
-  applyFx() {
+  /**
+   * 应用当前音效设置（场景预设 + 用户覆盖值 + 听歌模式增量）；设置页调用，播放中即时生效。
+   * energy 由外部传入可视化器的平滑声场能量，只影响模式增量的幅度，不改音频链结构。
+   */
+  applyFx(energy = 0) {
     if (!this.ctx || !this.bassNode) return;
     const scene = FX_SCENES[store.get('fxScene')] || FX_SCENES.off;
     const rawW = store.get('fxWidth');
     const rawWet = store.get('fxReverb');
-    const width = rawW == null ? scene.width : Math.max(0, Number(rawW) || 0);
+    const baseWidth = rawW == null ? scene.width : Math.max(0, Number(rawW) || 0);
     const wet = rawWet == null ? scene.wet : Math.max(0, Math.min(1, Number(rawWet) || 0));
+    // 听歌模式只做增量：用户手动拖过的宽度/混响仍是基准，不会被模式覆盖
+    const mode = modeParams(store.get('listeningMode'), energy, { bass: scene.bass, width: baseWidth });
+    this.fxMode = mode;
     const comp = scene.comp || 0;
     const now = this.ctx.currentTime;
-    this.bassNode.gain.setTargetAtTime(scene.bass, now, 0.05);
-    this.widthNode.gain.setTargetAtTime(width, now, 0.05);
+    this.bassNode.gain.setTargetAtTime(mode.bass, now, 0.05);
+    this.widthNode.gain.setTargetAtTime(mode.width, now, 0.05);
     this.wetGain.gain.setTargetAtTime(wet, now, 0.08);
     // 混响越多，干声略降，避免整体音量被推高
     this.dryGain.gain.setTargetAtTime(1 - wet * 0.35, now, 0.08);
@@ -485,6 +544,11 @@ export class Player {
     if (!track) return;
     this._ensureCtx();
     if (this.ctx.state === 'suspended') await this.ctx.resume();
+    // 手动选歌一律硬切：先把进行中 / 待起的淡变收干净，避免两首抢同一个 deck
+    this._abortCrossfade();
+    this._xfPlan = null;
+    this._amPlan = null;
+    this._xfGen++;
 
     const token = ++this._token;
     this._cancelPrefetch(); // 上一首的预取到此为止，token 变了它也会自行退出
@@ -614,6 +678,14 @@ export class Player {
     } finally {
       if (this._prefAbort === abort) this._prefAbort = null;
     }
+      // AutoMix 需要下一首的拍点：预取成功后顺便后台分析，保证第一次过渡也能对齐
+      if (
+        store.get('automix') && store.get('beatAnalysis')
+        && (Number(store.get('crossfadeSec')) || 0) > 0
+        && !abort.signal.aborted
+      ) {
+        analyzeTrack(t, url, { enabled: true }).catch(() => { /* 静默 */ });
+      }
   }
 
   _fadeIn(ms = 280) {
@@ -636,6 +708,319 @@ export class Player {
     });
   }
 
+  /* ---------- 双 deck：交叉淡变 / 无缝衔接 ---------- */
+  // 切到指定 deck：this.audio 立即指向它，外部读到的永远是当前这首
+  _activateDeck(deck, silent = false) {
+    this.deck = deck.name;
+    this.audio = deck.el;
+    this.source = deck.source || null;
+    if (!deck.gain || silent) return;
+    const now = this.ctx ? this.ctx.currentTime : 0;
+    deck.gain.gain.cancelScheduledValues(now);
+    deck.gain.gain.setValueAtTime(1, now);
+  }
+
+  // 退役 deck：停播 + 丢掉 src 释放解码器与缓冲，避免两个 <audio> 长期占内存
+  _releaseDeck(deck) {
+    if (!deck) return;
+    try { deck.el.pause(); } catch (_) { /* ignore */ }
+    try { deck.el.removeAttribute('src'); deck.el.load(); } catch (_) { /* ignore */ }
+    if (deck.gain && this.ctx) {
+      const now = this.ctx.currentTime;
+      deck.gain.gain.cancelScheduledValues(now);
+      deck.gain.gain.setValueAtTime(0, now);
+    }
+  }
+
+  _loadInto(deck, url) {
+    // 同一个地址不重复赋值：否则会把已缓冲好的下一首重新拉一遍
+    if (deck.el.getAttribute('src') !== url) deck.el.src = url;
+    deck.el.volume = 1;
+    return deck;
+  }
+
+  _idleDeck() {
+    return this.decks[this.deck === 'A' ? 'B' : 'A'];
+  }
+
+  _commitTrack(track, index) {
+    this.index = index;
+    this.current = track;
+    this._amPlan = null; // 曲目已换，旧曲的拍点计划作废
+    this._scrobbled = false;
+    this._playRetried = false;
+    this._reportedFail = false;
+    store.setQueue(this.queue, this.index);
+  }
+
+  _afterStart(track, token) {
+    store.pushHistory(track);
+    store.setLastTrack(track); // 记住上次播放的曲目（启动自动播放用）
+    this._loadLyric(track, token);
+    this._updateMediaSession(track);
+    // 开播之后才预取下一首，避免和当前这首抢带宽
+    this._schedulePrefetch(token);
+  }
+
+  // 读取当前曲与下一首的节拍缓存，生成 AutoMix 拍点计划。
+  // 任意一侧没有可信数据就返回 null，由调用方回落普通交叉淡变。
+  _autoMixPlan(sec) {
+    const cur = this.current;
+    if (!cur || cur.source === 'local' || !(sec > 0) || !store.get('automix')) return null;
+    const key = trackKey(cur);
+    if (this._amPlan && this._amPlan.key === key && this._amPlan.sec === sec) {
+      return this._amPlan.skipped ? null : this._amPlan.plan;
+    }
+    this._amPlan = null;
+
+    const i = this._peekNextIndex();
+    if (i < 0) return null;
+    const next = this.queue[i];
+    if (!next) return null;
+    const curBeat = readTrackBeat(cur);
+    const nextBeat = readTrackBeat(next);
+    const duration = Number(this.duration) || 0;
+    if (!curBeat || !nextBeat || !(duration > 0)) return null;
+
+    const grid = beatGrid(curBeat.anchor, curBeat.bpm, duration);
+    if (grid.length < 2) return null;
+    const entryDuration = Number(nextBeat.duration) || duration;
+    const entryGrid = beatGrid(nextBeat.anchor, nextBeat.bpm, entryDuration);
+    const rawMin = Number(store.get('automixMinConfidence'));
+    const plan = planMix({
+      duration,
+      grid,
+      confidence: Number(curBeat.confidence) || 0,
+      fadeSec: sec,
+      minConfidence: Number.isFinite(rawMin) ? rawMin : AUTOMIX_MIN_CONFIDENCE,
+      exitGrid: grid,
+      entryGrid: entryGrid.length >= 2 ? entryGrid : null,
+    });
+    if (!plan || !plan.aligned) return null;
+    plan.bpm = Number(curBeat.bpm) || 0;
+    plan.nextBpm = Number(nextBeat.bpm) || 0;
+    this._amPlan = { key, sec, plan, skipped: false };
+    return plan;
+  }
+
+  // 每个 timeupdate 检查一次：AutoMix 优先；没有可信拍点时回落普通交叉淡变
+  _maybeCrossfade() {
+    if (this.crossfade || this._xfStarting || !this.current) return;
+    const sec = Number(store.get('crossfadeSec')) || 0;
+    const gapless = !!store.get('gaplessAlign');
+    if (!(sec > 0) && !gapless) return;
+    const cur = this.audio.currentTime || 0;
+
+    // 地址已经解析好，只等合适的起播点
+    if (this._xfPlan && this._xfPlan.token === this._token) {
+      const pending = this._xfPlan;
+      if (pending.amPlan) {
+        const decision = mixDecision(pending.amPlan, cur, true);
+        if (decision === 'start') this._startCrossfade(pending);
+        else if (decision === 'hard') {
+          // 错过拍点窗口：不强行拖淡变，交给 ended / 无缝衔接硬切
+          this._xfPlan = null;
+          if (this._amPlan) this._amPlan.skipped = true;
+        }
+      } else {
+        const win = fadeWindow(this.duration, sec > 0 ? sec : MIN_FADE);
+        if (sec > 0 && win.length && cur >= win.start) this._startCrossfade(pending);
+      }
+      return;
+    }
+
+    // AutoMix：提前 3 秒取链，进入 0.25 秒拍点窗口立即起淡变
+    if (sec > 0) {
+      const am = this._autoMixPlan(sec);
+      if (am) {
+        if (cur >= am.startAt + 0.25) {
+          this._amPlan.skipped = true; // 已错过，回落普通淡变
+        } else {
+          if (cur >= am.startAt - 3) this._prepareCrossfade(am, am);
+          return;
+        }
+      }
+    }
+
+    const win = fadeWindow(this.duration, sec > 0 ? sec : MIN_FADE);
+    if (!win.length) return;
+    // 提前 3 秒取链，给平台接口留余量；取不到就等 ended 硬切
+    if (!shouldStartFade(cur, win, 3)) return;
+    this._prepareCrossfade(win, null);
+  }
+
+  async _prepareCrossfade(win, amPlan = null) {
+    if (this._xfPreparing) return;
+    const i = this._peekNextIndex();
+    if (i < 0) return;
+    const track = this.queue[i];
+    if (!track) return;
+    const token = this._token;
+    this._xfPreparing = true;
+    try {
+      const key = trackKey(track);
+      const pref = this._pref;
+      let url = null;
+      if (pref && pref.key === key && Date.now() - pref.at < 20 * 60 * 1000) {
+        url = pref.url;
+        this._pref = null;
+        this.emit('prefetch', { hit: true, key });
+      }
+      if (!url) url = await this._resolveUrl(track, token, { quiet: true });
+      if (!url || token !== this._token) return;
+      if (amPlan && (!this._amPlan || this._amPlan.skipped)) return; // 取链期间已错过拍点 / 被关闭
+      const fadeSec = amPlan ? amPlan.fadeSec : win.length;
+      this._xfPlan = { index: i, track, url, token, fadeSec, amPlan, at: Date.now() };
+      // 无缝衔接：提前把下一首塞进空闲 deck 缓冲，播完立刻出声，不用再等首包
+      if (store.get('gaplessAlign')) {
+        const idle = this._idleDeck();
+        if (idle && idle.el.getAttribute('src') !== url) idle.el.src = url;
+      }
+    } catch (_) {
+      // 取链失败不影响当前播放，播完照常走 next(true)
+    } finally {
+      this._xfPreparing = false;
+    }
+  }
+
+  async _startCrossfade(plan) {
+    if (this.crossfade || this._xfStarting || !plan) return false;
+    const track = this.queue[plan.index];
+    if (!track || trackKey(track) !== trackKey(plan.track)) return false;
+    const prev = this.decks[this.deck];
+    const next = this._idleDeck();
+    if (!prev || !next || !this.ctx) return false;
+    const remain = Math.max(0, (this.duration || 0) - (this.audio.currentTime || 0));
+    if (remain < MIN_FADE) return false; // 已经贴上尾音，交给 ended 硬切
+    const fadeSec = Math.max(MIN_FADE, Math.min(plan.amPlan?.fadeSec || plan.fadeSec, remain));
+    const curve = store.get('crossfadeCurve') || 'equalPower';
+    this._xfPlan = null;
+    this._xfStarting = true;
+    const gen = this._xfGen;
+    try {
+      this._loadInto(next, plan.url);
+      await next.el.play();
+      if (this.crossfade || gen !== this._xfGen) { this._releaseDeck(next); return false; }
+      // 入场拍点：只在 0.35 秒容差内微调，避免把前奏整个跳过
+      const entryBeat = plan.amPlan?.entryBeat;
+      if (Number.isFinite(entryBeat) && entryBeat >= 0 && entryBeat <= 0.35) {
+        try {
+          if (Math.abs((next.el.currentTime || 0) - entryBeat) <= 0.35) next.el.currentTime = entryBeat;
+        } catch (_) { /* metadata 未就绪时保持默认起点 */ }
+      }
+      const token = ++this._token;
+      this._commitTrack(track, plan.index);
+      this._activateDeck(next, true); // 先静音接管，增益交给下面的曲线
+      this._runFade(prev, next, fadeSec, curve);
+      this.emit('trackchange', track, this.index);
+      this.emit('queuechange', this.queue, this.index);
+      this._afterStart(track, token);
+      if (plan.amPlan) {
+        window.dispatchEvent(new CustomEvent('guman:automix', {
+          detail: {
+            aligned: true,
+            fadeSec,
+            exitBeat: plan.amPlan.exitBeat,
+            entryBeat: Number.isFinite(entryBeat) ? entryBeat : null,
+            bpm: Number(plan.amPlan.bpm) || 0,
+            nextBpm: Number(plan.amPlan.nextBpm) || 0,
+          },
+        }));
+      }
+      return true;
+    } catch (_) {
+      this._releaseDeck(next);
+      return false;
+    } finally {
+      this._xfStarting = false;
+    }
+  }
+
+  // 等功率曲线一次性排进两个 deckGain；旧曲 cos 衰减、新曲 sin 抬升，总功率恒定
+  _runFade(prev, next, fadeSec, curve) {
+    const now = this.ctx.currentTime;
+    const points = 128;
+    const table = curveTable(curve, points);
+    const outCurve = new Float32Array(points);
+    const inCurve = new Float32Array(points);
+    for (let i = 0; i < points; i++) {
+      outCurve[i] = table[i * 2];
+      inCurve[i] = table[i * 2 + 1];
+    }
+    const pa = prev.gain.gain;
+    const na = next.gain.gain;
+    pa.cancelScheduledValues(now);
+    na.cancelScheduledValues(now);
+    try {
+      pa.setValueCurveAtTime(outCurve, now, fadeSec);
+      na.setValueCurveAtTime(inCurve, now, fadeSec);
+    } catch (_) {
+      // 内核不支持曲线自动化时退化成线性斜坡，听感差一些但不至于炸音
+      pa.setValueAtTime(1, now);
+      na.setValueAtTime(0, now);
+      pa.linearRampToValueAtTime(0, now + fadeSec);
+      na.linearRampToValueAtTime(1, now + fadeSec);
+    }
+    const timer = setTimeout(() => this._finishFade(prev, next), Math.round(fadeSec * 1000) + 40);
+    this.crossfade = { prev, next, fadeSec, curve, timer };
+  }
+
+  _finishFade(prev, next) {
+    const xf = this.crossfade;
+    if (!xf || xf.prev !== prev || xf.next !== next) return;
+    this.crossfade = null;
+    if (xf.timer) clearTimeout(xf.timer);
+    this._completeFade(prev, next);
+  }
+
+  _completeFade(prev, next) {
+    this._releaseDeck(prev);
+    this._activateDeck(next);
+  }
+
+  // 用户中途操作（下一首 / 暂停 / 拖动 / 睡眠）时收尾：直接落到新曲，不留半淡状态
+  _abortCrossfade() {
+    const xf = this.crossfade;
+    if (!xf) return false;
+    this.crossfade = null;
+    if (xf.timer) clearTimeout(xf.timer);
+    this._completeFade(xf.prev, xf.next);
+    return true;
+  }
+
+  // 关闭 / 取消 AutoMix：已经解析好的地址保留，待起淡变降级为普通交叉淡变
+  cancelAutoMix() {
+    this._amPlan = null;
+    if (this._xfPlan) this._xfPlan.amPlan = null;
+  }
+
+  // 无缝衔接：交叉淡变为 0 时，下一首已在空闲 deck 缓冲好，播完瞬间接管
+  async _tryGapless() {
+    if (!store.get('gaplessAlign')) return false;
+    const plan = this._xfPlan;
+    if (!plan || plan.token !== this._token) return false;
+    const track = this.queue[plan.index];
+    const prev = this.decks[this.deck];
+    const next = this._idleDeck();
+    if (!track || !prev || !next || !this.ctx) return false;
+    this._xfPlan = null;
+    try {
+      this._loadInto(next, plan.url);
+      await next.el.play();
+    } catch (_) {
+      this._releaseDeck(next);
+      return false;
+    }
+    const token = ++this._token;
+    this._commitTrack(track, plan.index);
+    this._activateDeck(next);
+    this.emit('trackchange', track, this.index);
+    this.emit('queuechange', this.queue, this.index);
+    this._afterStart(track, token);
+    this._releaseDeck(prev);
+    return true;
+  }
+
   async _onEnded() {
     const repeat = store.get('repeat');
     if (repeat === 'one') {
@@ -643,11 +1028,15 @@ export class Player {
       try { await this.audio.play(); } catch (_) { /* ignore */ }
       return;
     }
+    if (await this._tryGapless()) return;
     await this.next(true);
   }
 
   async next(auto = false) {
     if (!this.queue.length) return;
+    this._abortCrossfade();
+    this._xfPlan = null;
+    this._amPlan = null;
     const shuffle = store.get('shuffle');
     let i = this.index;
     if (shuffle) {
@@ -666,6 +1055,9 @@ export class Player {
 
   async prev() {
     if (!this.queue.length) return;
+    this._abortCrossfade();
+    this._xfPlan = null;
+    this._amPlan = null;
     if (this.audio.currentTime > 3) { this.audio.currentTime = 0; return; }
     let i = this.index - 1;
     if (i < 0) i = this.queue.length - 1;
@@ -681,6 +1073,8 @@ export class Player {
 
   toggle() {
     if (!this.current) return false;
+    this._abortCrossfade();
+    this.cancelAutoMix();
     if (this.audio.paused) {
       if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
       this.audio.play().catch(() => this.emit('error', '播放被浏览器拦截'));
@@ -692,6 +1086,8 @@ export class Player {
 
   seek(t) {
     if (!this.duration) return;
+    this._abortCrossfade();
+    this.cancelAutoMix();
     this.audio.currentTime = Math.max(0, Math.min(t, this.duration));
     this.emit('time', this.audio.currentTime, this.duration);
   }
@@ -731,6 +1127,7 @@ export class Player {
     if (this.sleepTimer) { clearTimeout(this.sleepTimer); this.sleepTimer = null; }
     if (min > 0) {
       this.sleepTimer = setTimeout(async () => {
+        this._abortCrossfade();
         await this._fadeOut(3000);
         this.audio.pause();
         if (this.gain) this.gain.gain.value = this._targetGain();
@@ -744,6 +1141,8 @@ export class Player {
   /* ---------- 队列管理 ---------- */
   addToQueue(track) {
     if (!track) return false;
+    this._xfPlan = null; // 队列变了，之前解析好的“下一首”可能已经不是它
+    this._amPlan = null;
     const key = trackKey(track);
     if (this.queue.some((t) => trackKey(t) === key)) return false;
     const atTop = store.get('addToQueuePos') === 'top';
@@ -769,6 +1168,8 @@ export class Player {
 
   removeFromQueue(i) {
     if (i < 0 || i >= this.queue.length) return;
+    this._xfPlan = null;
+    this._amPlan = null;
     const wasCurrent = i === this.index;
     this.queue.splice(i, 1);
     if (!this.queue.length) {
@@ -783,6 +1184,8 @@ export class Player {
   }
 
   clearQueue() {
+    this._xfPlan = null;
+    this._amPlan = null;
     this.queue = [];
     this.index = -1;
     store.setQueue(this.queue, this.index);

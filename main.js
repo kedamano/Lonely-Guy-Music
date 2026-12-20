@@ -7,7 +7,7 @@
  *  - 电源阻止（播放防休眠）、任务栏进度条、窗口尺寸预设、下载落盘、桌面歌词窗口
  *  - 首启用户协议确认、主进程日志落盘（userData/logs）、自动更新（打包后）
  */
-const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, globalShortcut, ipcMain, dialog, shell, screen, powerSaveBlocker, session } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, globalShortcut, ipcMain, dialog, shell, screen, powerSaveBlocker, session, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const iconMod = require('./assets/icon');
@@ -224,6 +224,15 @@ ipcMain.on('player:track', (_e, payload) => {
     tray.setToolTip(next.name ? `孤男音乐 · ${next.name}${next.artist ? ` — ${next.artist}` : ''}` : '孤男音乐');
   }
   refreshTrayMenu();
+});
+
+// 插件通知：走系统通知中心，标题与正文都做长度截断，避免插件塞入超长内容
+ipcMain.on('plugins:notify', (_e, payload) => {
+  if (!Notification.isSupported()) return;
+  const title = String((payload && payload.title) || '孤男音乐插件').slice(0, 80);
+  const body = String((payload && payload.body) || '').trim().slice(0, 300);
+  if (!body) return;
+  new Notification({ title, body }).show();
 });
 
 // 系统深浅色切换后菜单图标要取反，缓存作废

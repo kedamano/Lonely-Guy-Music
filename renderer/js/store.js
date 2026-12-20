@@ -15,6 +15,7 @@ const DEFAULTS = {
   fxScene: 'off',        // off | studio | live | headphone | night
   fxWidth: null,         // null = 跟随场景；数字 = 用户手动覆盖（1 = 原始立体声）
   fxReverb: null,        // null = 跟随场景；0-1 = 用户手动覆盖
+  listeningMode: 'off',  // 听歌模式：off | relax | focus | drive | pulse（音效场景之上的预设）
   lyricBg: 'blur',       // 歌词页背景：app=应用背景 / blur=封面模糊 / color=封面主色
   dynamicTheme: true,    // 动态主题：界面随封面取色（每首歌都有自己的房间）
   stageOpen: false,
@@ -36,6 +37,12 @@ const DEFAULTS = {
   rememberProgress: true, // 记住播放进度
   errorAutoNext: true,    // 播放错误时自动切换歌曲
   prefetchNext: true,     // 预取下一首（地址 + 首段字节），切歌更快但多耗一点流量
+  beatAnalysis: true,     // 后台分析节拍，供 AutoMix 拍点对齐；关闭后仅读已有缓存
+  automix: false,          // AutoMix：按节拍对齐曲尾淡变与下一首入场
+  automixMinConfidence: 0.35, // 节拍可信度下限，低于此值回落普通交叉淡变
+  crossfadeSec: 0,        // 交叉淡变时长（秒）；0 = 关闭，保持硬切
+  crossfadeCurve: 'equalPower', // 淡变曲线：equalPower / linear / sCurve
+  gaplessAlign: true,     // 无缝衔接：下一首预载进备用 deck，播完立刻接上
   karaokeLyric: false,    // 使用卡拉OK样式歌词播放
   ttmlEnabled: false,     // 启用 TTML 逐字歌词（需自备含 {id} 的模板）
   ttmlTemplate: '',       // TTML 歌词模板，例如 https://example.com/lyric/{id}.ttml
@@ -66,6 +73,11 @@ const DEFAULTS = {
   downloadEnabled: true,        // 启用下载功能
   downloadDir: '',              // 下载路径（空 = 每次询问）
   downloadNaming: 'name-artist',// 文件命名方式：name-artist / artist-name / name
+
+  /* ---------- 可选组件 ---------- */
+  ffmpegRemux: false,           // 启用 FFmpeg faststart 重排（二进制由用户自备）
+  ffmpegPath: '',               // FFmpeg 可执行文件绝对路径（空 = 未配置）
+  pluginsEnabled: false,        // 启用本地插件宿主（默认关闭，不随应用自动加载）
 
   /* ---------- 播放进度记忆（内部使用） ---------- */
   // 进度表已拆到独立 key（guman.progress.v1），不参与主 state 序列化

@@ -240,6 +240,16 @@ export const api = {
   downloadClear: () => post('/download/clear', {}),
   downloadLyric: (id) => dataOf(request('/download/lyric', { id })),
 
+  // 可选 FFmpeg：二进制路径与启用状态由设置页随请求传入（后端读不到 localStorage）
+  ffmpegProbe: (ffmpegPath) => post('/ffmpeg/probe', { ffmpegPath }),
+  ffmpegRemux: (input, output, opts = {}) => post('/ffmpeg/remux', { input, output, ...opts }, 6 * 60 * 1000),
+
+  // 可选插件：宿主只接受显式启用的加载请求，列表接口不返回插件源码
+  pluginsList: () => dataOf(request('/plugins')),
+  pluginLoad: (meta, code, enabled) => post('/plugins/load', { meta, code, enabled }),
+  pluginUnload: (id) => post('/plugins/unload', { id }),
+  pluginDispatch: (event, payload) => post('/plugins/dispatch', { event, payload }),
+
   // 音源系统
   sources: () => request('/sources').then((r) => ({ list: r.data, config: r.config })),
   loadSource: (opts) => post('/sources/load', opts, 30000),

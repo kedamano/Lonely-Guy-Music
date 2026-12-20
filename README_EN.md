@@ -8,9 +8,9 @@
 
 NetEase online library · LX Music custom sources · Live spectrum · Karaoke lyrics · 10-band EQ · Desktop lyrics · Local music
 
-[![Version](https://img.shields.io/badge/version-1.6.0-ff6a2c?style=flat-square)](https://github.com/kedamano/Lonely-Guy-Music/releases)
+[![Version](https://img.shields.io/badge/version-1.7.0-ff6a2c?style=flat-square)](https://github.com/kedamano/Lonely-Guy-Music/releases)
 [![Electron](https://img.shields.io/badge/Electron-44-47848F?style=flat-square&logo=electron&logoColor=white)](https://www.electronjs.org/)
-[![Tests](https://img.shields.io/badge/tests-636%20checks-passing-3fb950?style=flat-square)](#-ui-regression-tests)
+[![Release gates](https://img.shields.io/badge/release%20gates-31%20passing-3fb950?style=flat-square)](#-ui-regression-tests)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8957e5?style=flat-square)](https://github.com/kedamano/Lonely-Guy-Music/releases)
 [![License](https://img.shields.io/badge/license-MIT-c9d1d9?style=flat-square)](LICENSE)
 
@@ -61,6 +61,9 @@ Guman Music aims to do both well —
 | 🎛 Graphic EQ | 10-band EQ with presets (pop/rock/vocal/classical/bass boost…), applied to the real audio graph |
 | 🎤 Karaoke lyrics | **Word-level timing** (KRC / LRCX / YRC / QRC / TTML) with a per-word sweep and active-line scaling; click any line to seek. Plain LRC falls back to even per-line fill |
 | 📄 Word-level formats | Auto-detects Kugou KRC, Kuwo LRCX, QQ Music YRC/QRC; TTML needs your own template (Settings, must contain `{id}`). Decode failures silently fall back to plain LRC |
+| 🔀 Crossfade · gapless | Tail crossfade from **0.25–12s** with equal-power / linear / S-curve windows; `0` keeps the original hard cut. With crossfade enabled, the next track is preloaded into the standby deck |
+| 🥁 Beat analysis · AutoMix | Offline BPM and onset analysis cached for **30 days**; AutoMix aligns the fade exit to a beat and silently falls back to a normal crossfade when confidence is low |
+| 🎧 Listening modes | Relax / Focus / Drive / Pulse are **incremental** presets layered on the existing soundstage scene; manual parameters are preserved, and beat pulses turn off when reduced motion is requested |
 | 🖥 Desktop lyrics | Frameless transparent always-on-top window, 3-color customization, font size/weight/alignment, click-through lock |
 | 💤 Sleep timer | Fade-out then pause, live countdown in the panel |
 | 🎨 Lyrics background | Cover blur / cover dominant color / plain background — lyrics stay readable in all modes |
@@ -78,6 +81,9 @@ Guman Music aims to do both well —
 | 🌐 Trilingual UI | 简体中文 / 繁體中文 / English, instant switch |
 | 🎭 4 accent colors | Signal Amber / Neon Purple / Electric Cyan / Rose — all colors derived via CSS `color-mix` |
 | 🎨 Dynamic theme | Accent colors extracted from the current cover art — hue-averaged on a circle, weighted against grey/dark areas, cached per URL; can be turned off |
+| 🧩 Optional FFmpeg | Bring your own binary and keep it disabled by default; the only operation is `-c copy -movflags +faststart` (**no transcoding**), and playback is unaffected when unconfigured |
+| 🔌 Local plugins | Capability allowlist (track events / lyrics / notifications / variables), a separate `vm` context per plugin, and disabled by default; **not a security sandbox**, so load trusted plugins only |
+| 🔒 Encrypted audio | Server-side library support for ncm / qmc / kwm / tm2 / tm6 and Qishui MP4 `cenc`; `cbcs` and DRM are unsupported, and **the decoder is not wired into the player yet** (see FAQ) |
 | 🪶 Performance friendly | 6 font sizes, 4 window sizes, animations can be disabled |
 
 ### 🛡 Reliability details
@@ -304,16 +310,16 @@ Every platform-resolution candidate is first probed with `Range: bytes=0-65535`:
 
 ## 🧪 UI Regression Tests
 
-Playwright-based real-interaction regression (**636 assertions** total):
+The release gate runs 31 node-only scripts with **982 reproducible assertions**; Electron / Playwright UI regressions still run locally with the commands below:
 
 ```bash
 npm start                        # or ENABLE_NCM=0 node server/index.js
 node scripts/ui-check.js         # 104 interaction checks + screenshots
-node scripts/ui-smoke.js         # 74 full smoke checks (covers/pagination/settings/i18n/cache/prefetch…)
+node scripts/ui-smoke.js         # 72 full smoke checks (covers/pagination/settings/i18n/cache/prefetch…)
 node scripts/proxy-check.js      # 12 proxy mechanism unit tests
 node scripts/search-guide-check.js # 19 search-guide & i18n checks
 node scripts/platform-search-check.js --offline # 51 aggregate-search/resolution checks (normalization/merge/probe/SSRF)
-node scripts/platform-url-check.js # 19 platform resolution (scoring + Kugou link + four-layer fallback)
+node scripts/platform-url-check.js # 12 platform resolution (scoring + Kugou link + four-layer fallback)
 node scripts/version-check.js     # 5 version-string contract checks
 node scripts/source-search-check.js # 23 LX-source search checks (parallel fallback + capabilities + Qishui)
 node scripts/lx-url-validate-check.js # 10 LX-source URL validation checks (dead-link block + source fallback + negative cache)
@@ -323,11 +329,22 @@ node scripts/cloud-playlist-check.js # 47 cloud-playlist editing checks (NCM wri
 node scripts/np-overlay-check.js # 26 now-playing isolation checks (opaque base + stacking + no bleed during fade + queue/mini regressions)
 GUMAN_NP_URL=http://127.0.0.1:3000/ node scripts/np-overlay-check.js # adds 7 real-Chromium hit-test checks
 node scripts/signing-check.js # 52 signing-config checks (state machine + entitlements + no certs in repo + CI wiring + config naming)
-node scripts/ci-gate-check.js # 47 release-gate contracts (needs graph + aggregation list + README version sync + secrets wiring)
+node scripts/ci-gate-check.js # 64 release-gate contracts (needs graph + aggregation list + README version sync + secrets wiring)
 node scripts/tray-menu-check.js # 14 tray-menu checks (order/icons/labels/checkbox/truncation/no emoji)
 node scripts/hero-pages-check.js # 47 artist/album detail checks (routes/guman:open wiring/null guards/CSS/responsive)
-npm run check:syntax        # syntax-check 69 JS files (cross-platform, Node-based)
-npm run check:all           # release gate: aggregates 14 node-only scripts, fails on any error
+node scripts/crossfade-check.js # 47 crossfade-curve checks (equal-power / linear / S-curve + window clamping)
+node scripts/crossfade-wiring-check.js # 36 dual-deck wiring checks (active deck + event guards + release + sleep-fade exclusion)
+node scripts/beat-check.js # 23 beat-analysis checks (envelope / onsets / BPM / beat grid)
+node scripts/beat-cache-check.js # 21 beat-cache checks (key format + 30-day TTL + corrupt JSON + truncation)
+node scripts/automix-check.js # 31 AutoMix checks (beat alignment + offset limit + three-way decision + fallback)
+node scripts/listening-modes-check.js # 42 listening-mode checks (incremental parameters + pulse + reduced motion + clamping)
+node scripts/ncm-check.js # 51 ncm-container checks (round trip + pinned SHA-256 + truncation)
+node scripts/mp4-cenc-check.js # 40 Qishui MP4-CENC checks (multi-mdat + subsample + cbcs rejection)
+node scripts/qmc-check.js # 55 qmc / tm2 / kwm checks (table round trip + 256-byte round trip + container headers)
+node scripts/ffmpeg-check.js # 37 FFmpeg checks (fixed flags + timeout + path traversal + .part cleanup)
+node scripts/plugins-check.js # 57 plugin-host checks (allowlist + oversized-code rejection + timer cleanup + no innerHTML)
+npm run check:syntax        # syntax-check 110 JS files (cross-platform, Node-based)
+npm run check:all           # release gate: aggregates 31 node-only scripts, fails on any error
 npx electron scripts/tray-check.js # 15 tray icon checks (9 menu glyphs decoded, uniform width, ICO regression + real bounds)
 npx electron scripts/cache-check.js # 7 disk-cache checks (write → measure → clear → idempotent)
 node scripts/cache-e2e.js         # 7 on-device storage checks (needs a GUI, full IPC path)
@@ -350,7 +367,7 @@ Covers: live search / tab switching / playback / seek dragging / favorites / que
 - [x] **LX-source URL validation & auto-fallback**: resolved links are content-probed; dead/expired links fail over to the next source, and total failure falls back to native + cross-platform resolution; a failed playback auto-retries with source switching
 - [x] **Default sound sources (built-in) + LX list auto-probe**: on first launch auto-imports and enables the five community sources (SixYin / LX-Official / Flower / Huibq / JuheApi); periodically probes the lxmusic.ijinshan.com source list to sync the latest addresses; settings page can trigger an immediate update
 - [x] **Cloud playlist editing + QQ sign-in UI**: create / rename / delete cloud playlists and add / remove tracks from the client, written straight back to NetEase; paste a QQ Music cookie in Settings to auto-extract `uin` / `qm_keyst` — no more editing `platform-auth.json` by hand
-- [x] **Release test gate**: a `test` job (syntax check + 20 node-only regression scripts) runs inside the tag-triggered release workflow; all three platform builds and the publish job `need` it — no package is produced when tests fail
+- [x] **Release test gate**: a `test` job (syntax check + 31 node-only regression scripts) runs inside the tag-triggered release workflow; all three platform builds and the publish job `need` it — no package is produced when tests fail
 - [x] **Site-wide UI refresh**: unified `hero` / `shelf` / `section` / `reveal` / `emptyState` primitives, card and row press feedback, scroll-aware hover suppression, and 1180/900/720 breakpoints
 - [x] **Tray menu rebuild**: runtime-drawn icons, current-track row, live play/pause state and mini-mode checkbox — no emoji glyphs
 - [x] **Artist / album pages**: two new routes with offline mock support, plus `guman:open` event wiring so every artist/album name in the UI is a link
@@ -358,6 +375,9 @@ Covers: live search / tab switching / playback / seek dragging / favorites / que
 - [x] **Code signing / notarization pipeline**: `electron-builder.config.js` conditionally enables Windows SHA256 + RFC3161 timestamp signing and macOS Developer ID + hardened runtime + notarization; builds degrade to unsigned automatically when no certificate is configured, and no certificate ever enters the repo
 - [x] **Source import parity**: user-variable forms (`@userVariables`, Guman extension), `updateAlert` update notices, and drag-free source priority ordering
 - [x] **Word-level lyrics parity**: KRC / LRCX / YRC / QRC decoders, an optional TTML template, and a per-word sweep driven by real word timings
+- [x] **Playback-engine parity**: dual-deck crossfade (equal-power / linear / S-curve), gapless handoff, offline beat analysis, and AutoMix beat alignment
+- [x] **Listening modes**: Relax / Focus / Drive / Pulse as incremental soundstage presets, with beat pulses and reduced-motion integration
+- [x] **Optional media / extension capabilities**: encrypted-audio decoders (ncm / qmc / kwm / tm2 / tm6 / MP4-CENC), user-supplied FFmpeg faststart remuxing, and a restricted local plugin host
 
 ---
 
@@ -414,7 +434,7 @@ Kugou KRC, Kuwo LRCX, QQ Music YRC / QRC, and TTML (with your own template). The
 <details>
 <summary><b>Is encrypted-audio decryption or AutoMix supported?</b></summary>
 
-Not yet. Encrypted audio (ncm / qmc / tm2 / kwm) has no built-in decryption — only a source script decrypting inside its own `lx.utils.crypto` can yield plaintext. AutoMix, beat analysis and crossfade are also not implemented.
+Encrypted audio is supported by the server-side library for ncm / qmc / kwm / tm2 / tm6 and Qishui MP4 `cenc`, but **it is not wired into the player yet**: there is no import entry point or playback path, only decoders and node gates. `cbcs` and DRM are unsupported. AutoMix, offline beat analysis, crossfade and gapless handoff are implemented; crossfade defaults to `0` seconds and AutoMix is off until enabled in Settings.
 </details>
 
 ---

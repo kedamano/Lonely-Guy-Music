@@ -800,24 +800,24 @@ git commit -m "chore(release): 注册 B 线门禁并更新 1.7.0 文档"
 
 | # | 检查项 | 判定 |
 |---|---|---|
-| 1 | `crossfadeSec=0` 时行为与 v1.6.0 完全一致 | |
-| 2 | `this.audio` 在所有路径都指向活跃 deck（含淡变中、abort 后） | |
-| 3 | deck 事件回调都有活跃性守卫，备用 deck 的 `ended` 不会触发 `next()` | |
-| 4 | 淡变结束释放旧 deck（`removeAttribute('src')` + `load()`） | |
-| 5 | 睡眠淡出与交叉淡变互斥，不叠加 | |
-| 6 | 无节拍数据时 AutoMix 静默回落，不报错、不禁用切歌 | |
-| 7 | `prefers-reduced-motion` 下 pulse 为 0 | |
-| 8 | 新增 sprite 图标与现有 24×24 / 1.6 描边风格一致 | |
-| 9 | ncm 常量有可核对来源，且有双向自测与 SHA-256 钉死 | |
-| 10 | qs 只声明 `cenc`，`cbcs` 明确 unsupported | |
-| 11 | qmc/tm2/kwm 四条验收全过，否则标 unsupported | |
-| 12 | FFmpeg 未配置时不阻塞启动、不报错、不自动下载 | |
-| 13 | FFmpeg 命令不含任何转码参数 | |
-| 14 | 插件白名单外 API 全部不可见，UI 不含 `innerHTML` | |
-| 15 | `check-all` 与 `ci-gate-check` 数量断言一致 | |
-| 16 | README 中英一致，无「全格式支持」类表述 | |
-| 17 | 所有新 `.js` 被 `check-syntax.js` 自动覆盖 | |
-| 18 | 没有把算法写进 `app.js` | |
+| 1 | `crossfadeSec=0` 时行为与 v1.6.0 完全一致 | 是 |
+| 2 | `this.audio` 在所有路径都指向活跃 deck（含淡变中、abort 后） | 是 |
+| 3 | deck 事件回调都有活跃性守卫，备用 deck 的 `ended` 不会触发 `next()` | 是 |
+| 4 | 淡变结束释放旧 deck（`removeAttribute('src')` + `load()`） | 是 |
+| 5 | 睡眠淡出与交叉淡变互斥，不叠加 | 是 |
+| 6 | 无节拍数据时 AutoMix 静默回落，不报错、不禁用切歌 | 是 |
+| 7 | `prefers-reduced-motion` 下 pulse 为 0 | 是 |
+| 8 | 新增 sprite 图标与现有 24×24 / 1.6 描边风格一致 | 是 |
+| 9 | ncm 常量有可核对来源，且有双向自测与 SHA-256 钉死 | 是 |
+| 10 | qs 只声明 `cenc`，`cbcs` 明确 unsupported | 是 |
+| 11 | qmc/tm2/kwm 四条验收全过，否则标 unsupported | 是 |
+| 12 | FFmpeg 未配置时不阻塞启动、不报错、不自动下载 | 是 |
+| 13 | FFmpeg 命令不含任何转码参数 | 是 |
+| 14 | 插件白名单外 API 全部不可见，UI 不含 `innerHTML` | 是 |
+| 15 | `check-all` 与 `ci-gate-check` 数量断言一致 | 是 |
+| 16 | README 中英一致，无「全格式支持」类表述 | 是 |
+| 17 | 所有新 `.js` 被 `check-syntax.js` 自动覆盖 | 是 |
+| 18 | 没有把算法写进 `app.js` | 是 |
 
 ## 明确不做
 
