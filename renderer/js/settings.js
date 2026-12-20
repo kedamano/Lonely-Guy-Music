@@ -417,6 +417,33 @@ export class SettingsView {
     this.toggleRow(play, { key: 'errorAutoNext', label: '播放错误时自动切换歌曲', desc: '取链或播放失败时自动播放下一首' });
     this.toggleRow(play, { key: 'prefetchNext', label: '预取下一首', desc: '提前解析下一首的播放地址并预载前 1.5MB，切歌几乎立刻出声；每首多消耗约 1.5MB 流量，流量敏感时关掉' });
     this.toggleRow(play, { key: 'karaokeLyric', label: '使用卡拉OK样式歌词播放', desc: '已播放的歌词逐字高亮' });
+    this.toggleRow(play, { key: 'ttmlEnabled', label: '优先尝试 TTML 逐字歌词', desc: '仅在你填了模板时生效；失败会自动落回平台自带的 LRC 歌词' });
+    const ttmlRow = el('div', { class: 'settings__addrow' });
+    this.ttmlInput = el('input', {
+      class: 'settings__input', type: 'text', spellcheck: 'false',
+      placeholder: 'TTML 模板，含 {id}，例如 https://example.com/lyric/{id}.ttml',
+      'aria-label': 'TTML 歌词模板',
+    });
+    this.ttmlInput.value = store.get('ttmlTemplate') || '';
+    const saveTtml = async () => {
+      const v = this.ttmlInput.value.trim();
+      if (v && !/\{id\}/.test(v)) { this.onToast('模板必须包含 {id} 占位符'); return; }
+      if (v && !/^https?:\/\//i.test(v)) { this.onToast('模板必须是 http(s) 地址'); return; }
+      try {
+        await api.setTtmlTemplate(v);
+        // 后端配置才是取歌词时的唯一来源，本地这份只用于回填输入框
+        store.set({ ttmlTemplate: v });
+        this.onToast(v ? 'TTML 模板已保存' : 'TTML 模板已清空');
+      } catch (e) {
+        this.onToast(`保存失败：${e.message}`);
+      }
+    };
+    this.ttmlInput.addEventListener('change', saveTtml);
+    ttmlRow.append(
+      this.ttmlInput,
+      el('button', { class: 'btn', onclick: saveTtml }, [icon('check'), '保存模板']),
+    );
+    play.appendChild(ttmlRow);
     this.toggleRow(play, { key: 'taskbarProgress', label: '在任务栏上显示当前歌曲播放进度', desc: 'Windows 任务栏图标显示播放进度' });
     wrap.appendChild(play);
 
@@ -898,23 +925,60 @@ export class SettingsView {
       }));
       return;
     }
-    this.sources.forEach((s) => {
+    this.sources.forEach((s, i) => {
       const platforms = Object.entries(s.sources || {})
         .filter(([, v]) => v.qualitys && v.qualitys.length)
         .map(([k]) => PLATFORM_LABEL[k] || k)
         .join(' · ');
       const card = el('div', { class: 'sourcecard' + (s.enabled ? '' : ' is-disabled') });
       const head = el('div', { class: 'sourcecard__head' });
-      head.appendChild(el('div', { class: 'sourcecard__name' }, s.name));
+      const titleRow = el('div', { class: 'sourcecard__title' });
+      const order = el('div', {
+        class: 'sourcecard__order',
+        title: '音源优先级：数字越小越先尝试',
+      }, String(i + 1));
+      titleRow.appendChild(order);
+      const nameWrap = el('div', { class: 'sourcecard__namewrap' });
+      nameWrap.appendChild(el('div', { class: 'sourcecard__name' }, s.name));
+      if (s.updateAlert) {
+        nameWrap.appendChild(el('span', { class: 'sourcecard__badge' }, '有更新'));
+      }
+      titleRow.appendChild(nameWrap);
+
+      const orderBtns = el('div', { class: 'sourcecard__order-btns' });
+      const mkMove = (dir, label, iconName) => {
+        const b = el('button', {
+          class: 'btn btn--icon btn--ghost',
+          type: 'button',
+          title: label,
+          'aria-label': label,
+          disabled: dir < 0 ? i === 0 : i === this.sources.length - 1,
+        }, [icon(iconName)]);
+        b.addEventListener('click', () => this.moveSource(i, dir));
+        return b;
+      };
+      orderBtns.appendChild(mkMove(-1, `上移 ${s.name}`, 'chevron-up'));
+      orderBtns.appendChild(mkMove(1, `下移 ${s.name}`, 'chevron-down'));
+      titleRow.appendChild(orderBtns);
+
       const meta = el('div', { class: 'sourcecard__meta' });
       if (s.version) meta.appendChild(el('span', {}, `v${s.version}`));
       if (s.author) meta.appendChild(el('span', {}, s.author));
       if (platforms) meta.appendChild(el('span', { class: 'sourcecard__platforms' }, platforms));
       if (s.error) meta.appendChild(el('span', { class: 'sourcecard__error' }, [icon('alert'), '初始化失败']));
+      if ((s.userVariables || []).length) {
+        const missing = (s.userVariables || []).filter((v) => v.required && !(s.userVariableSet || []).includes(v.key));
+        meta.appendChild(el('span', {
+          class: missing.length ? 'sourcecard__error' : 'sourcecard__ok',
+        }, [icon(missing.length ? 'alert' : 'check'), missing.length ? `${missing.length} 项待配置` : '变量已配置']));
+      }
       head.appendChild(meta);
       card.appendChild(head);
 
       if (s.description) card.appendChild(el('div', { class: 'sourcecard__desc' }, s.description));
+
+      if (s.updateAlert) card.appendChild(this.renderAlert(s));
+      if ((s.userVariables || []).length) card.appendChild(this.renderVars(s));
 
       const actions = el('div', { class: 'sourcecard__actions' });
       const toggle = el('label', { class: 'toggle' });
@@ -930,6 +994,143 @@ export class SettingsView {
 
       this.sourceList.appendChild(card);
     });
+  }
+
+  // 更新提醒：log 来自第三方脚本，只能用 textContent 写入，禁止当 HTML 解析。
+  renderAlert(s) {
+    const a = s.updateAlert || {};
+    const box = el('div', { class: 'sourcealert' });
+    box.appendChild(el('div', { class: 'sourcealert__title' }, [icon('cloud'), '音源作者提示']));
+    box.appendChild(el('div', { class: 'sourcealert__body', text: a.log || '' }));
+    const foot = el('div', { class: 'sourcealert__foot' });
+    if (a.updateUrl) {
+      foot.appendChild(el('a', {
+        class: 'btn btn--small btn--ghost',
+        href: a.updateUrl,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+      }, [icon('link'), '查看更新']));
+    } else {
+      foot.appendChild(el('a', {
+        class: 'btn btn--small btn--ghost',
+        href: '#',
+        onclick: (e) => {
+          e.preventDefault();
+          this.ignoreAlert(s.updateAlertKey);
+        },
+      }, '不再提示'));
+    }
+    box.appendChild(foot);
+    return box;
+  }
+
+  ignoreAlert(key) {
+    if (!key) return;
+    const raw = localStorage.getItem('guman.alertIgnored');
+    let list = [];
+    try { list = JSON.parse(raw || '[]'); } catch { list = []; }
+    if (!Array.isArray(list)) list = [];
+    if (!list.includes(key)) list.push(key);
+    localStorage.setItem('guman.alertIgnored', JSON.stringify(list.slice(-50)));
+    this.sources = this.sources.map((x) => (x.updateAlertKey === key ? { ...x, updateAlert: null } : x));
+    this.renderSources();
+    this.onToast('已忽略这条提示');
+  }
+
+  // 用户变量表单（@userVariables，孤男扩展）。password 只写不读，留空 = 保持原值。
+  renderVars(s) {
+    const box = el('div', { class: 'sourcevars' });
+    const values = s.userVariableValues || {};
+    const set = new Set(s.userVariableSet || []);
+    const inputs = {};
+
+    box.appendChild(el('div', { class: 'sourcevars__title' }, [icon('settings'), '音源参数']));
+
+    (s.userVariables || []).forEach((v) => {
+      const field = el('label', { class: 'sourcevars__field' });
+      const labelText = el('span', { class: 'sourcevars__label' }, v.label || v.key);
+      if (v.required) labelText.appendChild(el('em', { class: 'sourcevars__req' }, '必填'));
+      field.appendChild(labelText);
+
+      let input;
+      if (v.type === 'select') {
+        input = el('select', { class: 'settings__select sourcevars__input' });
+        (v.options || []).forEach((o) => {
+          const opt = el('option', { value: o.value }, o.label);
+          if (String(values[v.key] ?? v.default) === o.value) opt.selected = true;
+          input.appendChild(opt);
+        });
+      } else if (v.type === 'checkbox') {
+        input = el('input', { type: 'checkbox', class: 'sourcevars__checkbox' });
+        input.checked = !!values[v.key];
+      } else if (v.type === 'number') {
+        input = el('input', { type: 'number', class: 'settings__input sourcevars__input', value: values[v.key] ?? v.default ?? 0 });
+      } else {
+        input = el('input', {
+          type: v.type === 'password' ? 'password' : 'text',
+          class: 'settings__input sourcevars__input',
+          placeholder: v.type === 'password'
+            ? (set.has(v.key) ? '已设置，留空保持不变' : (v.placeholder || '请输入'))
+            : (v.placeholder || ''),
+          value: v.type === 'password' ? '' : (values[v.key] ?? ''),
+          autocomplete: 'off',
+        });
+      }
+      field.appendChild(input);
+      if (v.description) field.appendChild(el('span', { class: 'sourcevars__hint' }, v.description));
+
+      inputs[v.key] = { input, spec: v };
+      box.appendChild(field);
+    });
+
+    const bar = el('div', { class: 'sourcevars__actions' });
+    const save = el('button', { class: 'btn btn--small btn--primary' }, [icon('check'), '保存参数']);
+    save.addEventListener('click', () => this.onSaveVars(s, inputs, save));
+    bar.appendChild(save);
+    box.appendChild(bar);
+    return box;
+  }
+
+  async onSaveVars(s, inputs, btn) {
+    const values = {};
+    for (const [key, { input, spec }] of Object.entries(inputs)) {
+      values[key] = spec.type === 'checkbox' ? input.checked
+        : spec.type === 'number' ? Number(input.value)
+          : input.value;
+    }
+    btn.disabled = true;
+    btn.textContent = '保存中…';
+    try {
+      const r = await api.setSourceVariables(s.id, values);
+      const idx = this.sources.findIndex((x) => x.id === r.id);
+      if (idx >= 0) this.sources[idx] = r;
+      api.invalidateSources();
+      this.renderSources();
+      this.onToast(r.error ? `已保存，但音源初始化失败：${r.error}` : '参数已保存，音源已热重载');
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = '保存参数';
+      this.onToast('保存失败：' + e.message);
+    }
+  }
+
+  // 音源优先级：只允许上下移动一格，避免拖拽实现带来的可访问性问题。
+  async moveSource(index, delta) {
+    const next = index + delta;
+    if (next < 0 || next >= this.sources.length) return;
+    const list = this.sources.slice();
+    [list[index], list[next]] = [list[next], list[index]];
+    const prev = this.sources;
+    this.sources = list;
+    this.renderSources();
+    try {
+      await api.reorderSources(list.map((x) => x.id));
+      this.onToast(`「${list[next].name}」提至第 ${next + 1} 位`);
+    } catch (e) {
+      this.sources = prev;
+      this.renderSources();
+      this.onToast('调整优先级失败：' + e.message);
+    }
   }
 
   async onQualityChange() {

@@ -16,6 +16,7 @@ const { spawn } = require('child_process');
 const { Readable } = require('stream');
 const mock = require('./mock');
 const sourceManager = require('./source-manager');
+const ttml = require('./ttml');
 const account = require('./account');
 const library = require('./library');
 const translate = require('./translate');
@@ -145,6 +146,42 @@ app.post('/api/sources/quality', async (req, res) => {
   }
 });
 
+// TTML 模板：只接受 http(s) 且含 {id}；取歌词时只用这份落盘配置
+app.post('/api/sources/ttml', (req, res) => {
+  try {
+    const { template } = req.body || {};
+    const result = sourceManager.setTtmlTemplate(template);
+    ttml.clearCache();
+    res.json({ code: 0, data: result });
+  } catch (e) {
+    res.status(400).json({ code: 400, msg: e.message });
+  }
+});
+
+// 音源用户变量（孤男扩展 @userVariables）：保存后热重载脚本，password 字段留空表示保持原值。
+app.post('/api/sources/variables', async (req, res) => {
+  try {
+    const { id, values } = req.body || {};
+    const result = await sourceManager.setSourceVariables(id, values || {});
+    platformAggregate.clearCache();
+    res.json({ code: 0, data: result });
+  } catch (e) {
+    res.status(400).json({ code: 400, msg: e.message });
+  }
+});
+
+// 音源优先级：传完整 id 列表，后端同时重排配置数组与内存 registry。
+app.post('/api/sources/reorder', async (req, res) => {
+  try {
+    const { ids } = req.body || {};
+    const result = sourceManager.reorderSources(ids);
+    platformAggregate.clearCache();
+    res.json({ code: 0, data: result });
+  } catch (e) {
+    res.status(400).json({ code: 400, msg: e.message });
+  }
+});
+
 // 网络代理：由用户在设置中配置，默认不使用（直连）。留空保存即关闭。
 app.post('/api/sources/proxy', async (req, res) => {
   try {
@@ -173,6 +210,17 @@ app.post('/api/sources/action', async (req, res) => {
     res.json({ code: 0, data: result });
   } catch (e) {
     res.status(404).json({ code: 404, msg: e.message });
+  }
+});
+
+// TTML 逐字歌词：模板由用户自备（含 {id}），后端只负责取回与 6h 缓存
+app.get('/api/lyric/ttml', async (req, res) => {
+  const { id } = req.query;
+  try {
+    const text = await ttml.fetchTtml(sourceManager.getConfig().ttmlTemplate, { id });
+    res.type('application/xml').set('cache-control', 'no-store').send(text);
+  } catch (e) {
+    res.status(400).json({ code: 400, msg: e.message });
   }
 });
 

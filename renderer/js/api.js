@@ -247,6 +247,8 @@ export const api = {
   removeSource: (id) => post('/sources/remove', { id }),
   setQuality: (quality) => post('/sources/quality', { quality }),
   setProxy: (proxy) => post('/sources/proxy', { proxy }),
+  setSourceVariables: (id, values) => post('/sources/variables', { id, values }, 30000),
+  reorderSources: (ids) => post('/sources/reorder', { ids }),
   // 平台登录态（QQ 音乐）：只回掩码状态，凭证不出后端
   platformAuth: () => dataOf(request('/platform/auth')),
   platformAuthSave: (payload) => post('/platform/auth', payload),
@@ -256,6 +258,18 @@ export const api = {
   // 音源歌词：非网易云平台（tx/kg）拿不到网易云歌词接口，交给音源脚本解析
   sourceLyric: (sourcePlatform, musicInfo, sourceId) =>
     post('/sources/action', { sourcePlatform, action: 'lyric', musicInfo, sourceId }, 20000),
+  // TTML 模板存在后端，前端只传歌曲 id，避免这个本地接口变成任意 URL 代理
+  setTtmlTemplate: (template) => post('/sources/ttml', { template }),
+  // TTML 逐字歌词：模板由用户自备（含 {id}），后端负责取回与缓存
+  ttmlLyric: async (id) => {
+    const qs = new URLSearchParams({ id: String(id == null ? '' : id) });
+    const res = await fetch(`${BASE}/lyric/ttml?${qs}`, { signal: signal(null, 15000) });
+    if (!res.ok) {
+      const j = await res.json().catch(() => null);
+      throw new Error((j && j.msg) || `HTTP ${res.status}`);
+    }
+    return res.text();
+  },
 };
 
 // 归一化：歌单对象 → 统一字段。

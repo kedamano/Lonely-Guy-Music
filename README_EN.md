@@ -8,7 +8,7 @@
 
 NetEase online library · LX Music custom sources · Live spectrum · Karaoke lyrics · 10-band EQ · Desktop lyrics · Local music
 
-[![Version](https://img.shields.io/badge/version-1.5.0-ff6a2c?style=flat-square)](https://github.com/kedamano/Lonely-Guy-Music/releases)
+[![Version](https://img.shields.io/badge/version-1.6.0-ff6a2c?style=flat-square)](https://github.com/kedamano/Lonely-Guy-Music/releases)
 [![Electron](https://img.shields.io/badge/Electron-44-47848F?style=flat-square&logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![Tests](https://img.shields.io/badge/tests-636%20checks-passing-3fb950?style=flat-square)](#-ui-regression-tests)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8957e5?style=flat-square)](https://github.com/kedamano/Lonely-Guy-Music/releases)
@@ -59,7 +59,8 @@ Guman Music aims to do both well —
 |---|---|
 | 🎚 Live spectrum | Web Audio `AnalyserNode` circular spectrum + waveform, with idle animation |
 | 🎛 Graphic EQ | 10-band EQ with presets (pop/rock/vocal/classical/bass boost…), applied to the real audio graph |
-| 🎤 Karaoke lyrics | LRC line highlight + word-by-word fill + current-line scaling, click any line to seek |
+| 🎤 Karaoke lyrics | **Word-level timing** (KRC / LRCX / YRC / QRC / TTML) with a per-word sweep and active-line scaling; click any line to seek. Plain LRC falls back to even per-line fill |
+| 📄 Word-level formats | Auto-detects Kugou KRC, Kuwo LRCX, QQ Music YRC/QRC; TTML needs your own template (Settings, must contain `{id}`). Decode failures silently fall back to plain LRC |
 | 🖥 Desktop lyrics | Frameless transparent always-on-top window, 3-color customization, font size/weight/alignment, click-through lock |
 | 💤 Sleep timer | Fade-out then pause, live countdown in the panel |
 | 🎨 Lyrics background | Cover blur / cover dominant color / plain background — lyrics stay readable in all modes |
@@ -237,14 +238,18 @@ scripts/
 
 ## 🎼 LX Source System
 
-Fully compatible with [LX Music custom source scripts](https://lxmusic.toside.cn/desktop/custom-source) (`globalThis.lx` event model: `inited` / `request` / `updateAlert`):
+Implements the public [LX Music custom source script](https://lxmusic.toside.cn/desktop/custom-source) interface (`globalThis.lx` event model: `inited` / `request` / `updateAlert`), plus this project's own `@userVariables` extension on top:
 
 - **Sandboxed execution**: scripts run in a Node `vm` sandbox with `lx.request` (full HTTP: headers/body/form/formData/timeout/redirects/byte cap) and `lx.utils` (buffer/crypto/zlib); loopback and private-network literal targets are rejected by default (best-effort SSRF guard, `allowPrivateHost` can opt in). Note that `vm` is **not a security boundary** — only run trusted source scripts;
 - **All platforms**: Kuwo(kw) / Kugou(kg) / QQ(tx) / NetEase(wy) / Migu(mg) / Qishui(qs);
 - **Quality fallback**: FLAC 24bit / FLAC / 320K / 192K / 128K with automatic downward fallback;
 - **Multi-source fault tolerance**: enabled sources are resolved **in parallel** (8s per-source timeout) and the first success wins; when all fail, the toast summarizes every source's failure in registration order;
-- **Source management**: Settings → Custom Sources: import local `.js`, install from URL, enable/disable, delete;
+- **Source management**: Settings → Custom Sources: import local `.js`, install from URL, enable/disable, delete, and **reorder to set priority** (the order is the resolution order; the registry is rebuilt immediately, no restart);
+- **User variables (Guman extension)**: scripts may declare `@userVariables` in their doc block; Settings renders a form for them (text / password / number / select / checkbox, can be required). Values persist and are injected into the sandbox as `lx.userVariables`, surviving reloads. Password fields are write-only and always masked on read. **This is not an official LX API** — it is a convention defined by this project;
+- **Update alerts**: scripts can call `lx.send(lx.EVENT_NAMES.updateAlert, { log, updateUrl })`; a bottom-right toast plus a card badge shows it, with "later" and "ignore this version". `log` is required, anything over 1024 characters is **dropped entirely**, and only one alert per run takes effect;
 - **Explicit proxy control**: source requests are **direct by default and never read system proxy env vars** (a broken local proxy can't break every source); set one in Settings → Network Proxy when needed, effective immediately.
+
+> ⚠️ `vm` raises the bar for abuse, it is **not a security boundary**. Only import source scripts you trust.
 
 <details>
 <summary><b>🔌 Source HTTP API</b> (for secondary development, click to expand)</summary>
@@ -256,6 +261,10 @@ Fully compatible with [LX Music custom source scripts](https://lxmusic.toside.cn
 | `POST /api/sources/toggle` | Enable/disable `{ id, enabled }` |
 | `POST /api/sources/remove` | Remove `{ id }` |
 | `POST /api/sources/quality` | Set default quality `{ quality }` |
+| `POST /api/sources/reorder` | Reorder sources `{ ids: [] }` — the order is the resolution order |
+| `POST /api/sources/variables` | Set source user variables `{ id, values }` (`@userVariables`, Guman extension) |
+| `POST /api/sources/ttml` | Save a TTML template `{ template }` — must be http(s) and contain `{id}` |
+| `GET /api/lyric/ttml?id=` | Fetch TTML word-level lyrics via the template (6h cache, failures are not cached) |
 | `POST /api/sources/proxy` | Set network proxy `{ proxy }`, empty = direct |
 | `POST /api/sources/resolve` | Resolve play URL `{ sourcePlatform, musicInfo, quality?, sourceId? }` |
 | `POST /api/sources/action` | Generic action `{ action: 'musicUrl'/'lyric'/'pic', ... }` |
@@ -341,12 +350,14 @@ Covers: live search / tab switching / playback / seek dragging / favorites / que
 - [x] **LX-source URL validation & auto-fallback**: resolved links are content-probed; dead/expired links fail over to the next source, and total failure falls back to native + cross-platform resolution; a failed playback auto-retries with source switching
 - [x] **Default sound sources (built-in) + LX list auto-probe**: on first launch auto-imports and enables the five community sources (SixYin / LX-Official / Flower / Huibq / JuheApi); periodically probes the lxmusic.ijinshan.com source list to sync the latest addresses; settings page can trigger an immediate update
 - [x] **Cloud playlist editing + QQ sign-in UI**: create / rename / delete cloud playlists and add / remove tracks from the client, written straight back to NetEase; paste a QQ Music cookie in Settings to auto-extract `uin` / `qm_keyst` — no more editing `platform-auth.json` by hand
-- [x] **Release test gate**: a `test` job (syntax check + 14 node-only regression scripts) runs inside the tag-triggered release workflow; all three platform builds and the publish job `need` it — no package is produced when tests fail
+- [x] **Release test gate**: a `test` job (syntax check + 20 node-only regression scripts) runs inside the tag-triggered release workflow; all three platform builds and the publish job `need` it — no package is produced when tests fail
 - [x] **Site-wide UI refresh**: unified `hero` / `shelf` / `section` / `reveal` / `emptyState` primitives, card and row press feedback, scroll-aware hover suppression, and 1180/900/720 breakpoints
 - [x] **Tray menu rebuild**: runtime-drawn icons, current-track row, live play/pause state and mini-mode checkbox — no emoji glyphs
 - [x] **Artist / album pages**: two new routes with offline mock support, plus `guman:open` event wiring so every artist/album name in the UI is a link
 - [x] **Dynamic theme**: cover-art palette extraction with circular hue averaging, feeding sidebar glow, player bar, detail heroes and the lyrics window
 - [x] **Code signing / notarization pipeline**: `electron-builder.config.js` conditionally enables Windows SHA256 + RFC3161 timestamp signing and macOS Developer ID + hardened runtime + notarization; builds degrade to unsigned automatically when no certificate is configured, and no certificate ever enters the repo
+- [x] **Source import parity**: user-variable forms (`@userVariables`, Guman extension), `updateAlert` update notices, and drag-free source priority ordering
+- [x] **Word-level lyrics parity**: KRC / LRCX / YRC / QRC decoders, an optional TTML template, and a per-word sweep driven by real word timings
 
 ---
 
@@ -392,6 +403,18 @@ Direct by default — system proxy env vars are intentionally ignored (a broken 
 <summary><b>Does local music survive restarts?</b></summary>
 
 Favorites, history, search history and settings persist across sessions. Local music imports are session-scoped (browser objectURL limitation) and need re-import after restart.
+</details>
+
+<details>
+<summary><b>How far does word-level lyrics support go?</b></summary>
+
+Kugou KRC, Kuwo LRCX, QQ Music YRC / QRC, and TTML (with your own template). There is **no bundled TTML library** — something like `amll-ttml-db` must be self-hosted, or you point Settings at an http(s) template containing `{id}`; otherwise no request is made at all. Plain LRC falls back to an even per-line fill. The KRC / LRCX / YRC / QRC decoders follow public implementations, so vendor-specific variants may not yield word timings — those silently fall back to LRC rather than leaving the panel blank.
+</details>
+
+<details>
+<summary><b>Is encrypted-audio decryption or AutoMix supported?</b></summary>
+
+Not yet. Encrypted audio (ncm / qmc / tm2 / kwm) has no built-in decryption — only a source script decrypting inside its own `lx.utils.crypto` can yield plaintext. AutoMix, beat analysis and crossfade are also not implemented.
 </details>
 
 ---

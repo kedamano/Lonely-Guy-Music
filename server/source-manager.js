@@ -18,6 +18,8 @@ const tls = require('tls');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const { URL } = require('url');
+const varSpecs = require('./source-vars');
+const sourceAlert = require('./source-alert');
 
 const SOURCES_DIR = process.env.GUMAN_USER_DATA
   ? path.join(process.env.GUMAN_USER_DATA, 'sources')
@@ -93,6 +95,7 @@ function loadConfig() {
   if (!config.sources) config.sources = [];
   if (!config.quality) config.quality = 'flac';
   if (typeof config.proxy !== 'string') config.proxy = ''; // 默认不使用代理
+  if (typeof config.ttmlTemplate !== 'string') config.ttmlTemplate = '';
 }
 
 function saveConfig() {
@@ -125,6 +128,7 @@ function parseScriptMeta(code) {
     version: '',
     author: '',
     homepage: '',
+    updateUrl: '',
     rawScript: code,
   };
   const block = code.match(/\/\*[\s\S]*?\*\//);
@@ -140,6 +144,9 @@ function parseScriptMeta(code) {
     meta.version = get('version');
     meta.author = get('author');
     meta.homepage = get('homepage');
+    // 脚本可在头部声明自己的更新地址，updateAlert 事件未带 updateUrl 时回退到这里
+    const mUpdate = m.match(/@updateUrl\s+(https?:\/\/\S+)/);
+    meta.updateUrl = mUpdate ? mUpdate[1] : '';
   }
   if (!meta.name) meta.name = '未命名音源';
   return meta;
@@ -558,10 +565,13 @@ function createLxApi(record) {
     },
     request: (url, options, callback) => lxRequest(url, options, callback),
     utils: lxUtils,
+    // 自有扩展：脚本读到的是一层冻结快照，改它不会回写配置
+    userVariables: Object.freeze({ ...record.userValues }),
   };
 }
 
 function handleScriptEvent(record, name, data) {
+  if (record.disposed) return;
   if (name === 'inited') {
     clearTimeout(record.initTimer);
     record.initedData = data || {};
@@ -571,18 +581,73 @@ function handleScriptEvent(record, name, data) {
     record.inited = true;
     record.initResolve(data);
   } else if (name === 'updateAlert') {
-    record.updateAlert = data;
+    const next = sourceAlert.normalizeUpdateAlert(data, !!record.updateAlert);
+    if (next) {
+      record.updateAlert = next;
+      record.updateAlertAt = next.receivedAt;
+      record.updateAlertKey = sourceAlert.alertKey(next);
+    }
   }
+}
+
+// 脚本定时器要能随重载一起清掉，否则每改一次变量就叠一层
+function trackTimeout(record) {
+  return (fn, ms, ...args) => {
+    if (typeof fn !== 'function') return setTimeout(fn, ms);
+    const t = setTimeout(() => {
+      record.timers.delete(t);
+      try {
+        fn(...args);
+      } catch (e) {
+        console.error(`[source:${record.id}] 定时器异常:`, e && e.message);
+      }
+    }, ms);
+    record.timers.add(t);
+    return t;
+  };
+}
+
+function trackInterval(record) {
+  return (fn, ms, ...args) => {
+    if (typeof fn !== 'function') return setInterval(fn, ms);
+    const t = setInterval(() => {
+      try {
+        fn(...args);
+      } catch (e) {
+        console.error(`[source:${record.id}] 定时器异常:`, e && e.message);
+      }
+    }, ms);
+    record.timers.add(t);
+    return t;
+  };
+}
+
+function disposeRecord(record) {
+  if (!record || record.disposed) return;
+  record.disposed = true;
+  if (record.initTimer) clearTimeout(record.initTimer);
+  for (const t of record.timers) {
+    clearTimeout(t);
+    clearInterval(t);
+  }
+  record.timers.clear();
+  record.handlers = {};
 }
 
 function makeSandbox(record) {
   const lx = createLxApi(record);
   const sandbox = {
     console: makeScriptConsole(),
-    setTimeout,
-    clearTimeout,
-    setInterval,
-    clearInterval,
+    setTimeout: trackTimeout(record),
+    clearTimeout: (t) => {
+      record.timers.delete(t);
+      clearTimeout(t);
+    },
+    setInterval: trackInterval(record),
+    clearInterval: (t) => {
+      record.timers.delete(t);
+      clearInterval(t);
+    },
     Promise,
     JSON,
     Math,
@@ -644,8 +709,9 @@ function makeSandbox(record) {
   return sandbox;
 }
 
-function runScript(code, meta, existingId) {
+function runScript(code, meta, existingId, userValues) {
   const id = existingId || safeId(meta.name);
+  const specs = varSpecs.parseUserVariables(code);
   const record = {
     id,
     meta,
@@ -658,6 +724,12 @@ function runScript(code, meta, existingId) {
     handlers: {},
     error: null,
     updateAlert: null,
+    updateAlertAt: null,
+    updateAlertKey: '',
+    timers: new Set(),
+    disposed: false,
+    varSpecs: specs,
+    userValues: varSpecs.normalizeValues(specs, userValues || {}),
   };
 
   const sandbox = makeSandbox(record);
@@ -691,6 +763,7 @@ async function waitInit(record) {
 // ============== 公开 API ==============
 
 function getSourceSummary(record) {
+  const masked = varSpecs.maskValues(record.varSpecs || [], record.userValues || {});
   return {
     id: record.id,
     name: record.meta.name,
@@ -703,7 +776,14 @@ function getSourceSummary(record) {
     inited: record.inited,
     error: record.error,
     sources: record.sources,
-    updateAlert: record.updateAlert,
+    updateAlert: record.updateAlert
+      ? { ...record.updateAlert, updateUrl: record.updateAlert.updateUrl || record.meta.updateUrl || '' }
+      : null,
+    updateAlertAt: record.updateAlertAt || null,
+    updateAlertKey: record.updateAlertKey || '',
+    userVariables: record.varSpecs || [],
+    userVariableValues: masked.values,
+    userVariableSet: masked.set,
   };
 }
 
@@ -756,6 +836,7 @@ async function addSource({ code, url, filePath, enabled = true }) {
 
   const meta = parseScriptMeta(sourceCode);
   const id = safeId(meta.name);
+  const oldEntry = config.sources.find((s) => s.id === id);
   if (registry.has(id)) {
     // 覆盖：删除旧文件
     const old = registry.get(id);
@@ -763,20 +844,21 @@ async function addSource({ code, url, filePath, enabled = true }) {
       const p = path.join(SOURCES_DIR, old.filename);
       if (fs.existsSync(p)) fs.unlinkSync(p);
     }
+    disposeRecord(old);
     registry.delete(id);
   }
 
   const filename = safeFilename(meta.name);
   fs.writeFileSync(path.join(SOURCES_DIR, filename), sourceCode, 'utf8');
 
-  const record = runScript(sourceCode, meta, id);
+  const record = runScript(sourceCode, meta, id, oldEntry && oldEntry.userVariables);
   record.filename = filename;
   record.enabled = enabled;
   registry.set(id, record);
   await waitInit(record);
 
   const idx = config.sources.findIndex((s) => s.id === id);
-  const entry = { id, filename, enabled: record.enabled, origin };
+  const entry = { id, filename, enabled: record.enabled, origin, userVariables: record.userValues };
   if (idx >= 0) config.sources[idx] = entry;
   else config.sources.push(entry);
   saveConfig();
@@ -798,7 +880,7 @@ async function init() {
     try {
       const code = fs.readFileSync(p, 'utf8');
       const meta = parseScriptMeta(code);
-      const record = runScript(code, meta, entry.id);
+      const record = runScript(code, meta, entry.id, entry.userVariables);
       record.filename = entry.filename;
       record.enabled = entry.enabled !== false;
       registry.set(record.id, record);
@@ -832,6 +914,7 @@ function removeSource(id) {
     const p = path.join(SOURCES_DIR, rec.filename);
     if (fs.existsSync(p)) fs.unlinkSync(p);
   }
+  disposeRecord(rec);
   registry.delete(id);
   config.sources = config.sources.filter((s) => s.id !== id);
   saveConfig();
@@ -856,7 +939,69 @@ function setQuality(quality) {
 }
 
 function getConfig() {
-  return { quality: config.quality, proxy: config.proxy, sources: config.sources };
+  return {
+    quality: config.quality,
+    proxy: config.proxy,
+    ttmlTemplate: config.ttmlTemplate || '',
+    sources: config.sources,
+  };
+}
+
+// TTML 模板只允许 http(s) 且必须含 {id}；校验通过才落盘，
+// 后端取歌词时只读这份配置，不接受请求参数里的任意 URL。
+function setTtmlTemplate(template) {
+  const t = typeof template === 'string' ? template.trim() : '';
+  if (t) require('./ttml').buildUrl(t, { id: 'probe' });
+  config.ttmlTemplate = t;
+  saveConfig();
+  return { ttmlTemplate: t };
+}
+
+async function setSourceVariables(id, values) {
+  const rec = registry.get(id);
+  if (!rec) throw new Error('音源不存在');
+  const specs = rec.varSpecs || varSpecs.parseUserVariables(rec.code);
+  const merged = varSpecs.mergeValues(specs, rec.userValues, values);
+  const missing = varSpecs.missingRequired(specs, merged);
+  if (missing.length) throw new Error(`必填变量未填写：${missing.join('、')}`);
+
+  const entry = config.sources.find((s) => s.id === id);
+  if (entry) entry.userVariables = merged;
+  saveConfig();
+
+  disposeRecord(rec);
+  const next = runScript(rec.code, rec.meta, id, merged);
+  next.filename = rec.filename;
+  next.enabled = rec.enabled;
+  // 同一个 key 覆盖写，Map 插入顺序不变，音源优先级不受影响
+  registry.set(id, next);
+  await waitInit(next);
+
+  return getSourceSummary(next);
+}
+
+function reorderSources(ids) {
+  if (!Array.isArray(ids)) throw new Error('排序参数必须是数组');
+  const cur = Array.from(registry.keys());
+  if (ids.length !== cur.length) throw new Error('排序数量与已加载音源不一致');
+  if (new Set(ids).size !== ids.length) throw new Error('排序列表存在重复项');
+  if (!ids.every((id) => registry.has(id))) throw new Error('排序列表包含未知音源');
+
+  const byId = new Map(config.sources.map((s) => [s.id, s]));
+  const ordered = ids.map((id) => byId.get(id)).filter(Boolean);
+  // 配置里可能存在已删除但未清理的条目，保留到末尾以免丢数据
+  for (const entry of config.sources) {
+    if (!ids.includes(entry.id)) ordered.push(entry);
+  }
+  config.sources = ordered;
+  saveConfig();
+
+  // resolveAction 遍历 registry.values()，只改配置数组是无效的，必须重建
+  const rebuilt = ids.map((id) => [id, registry.get(id)]);
+  registry.clear();
+  for (const [id, rec] of rebuilt) registry.set(id, rec);
+
+  return { order: Array.from(registry.keys()) };
 }
 
 // ============== URL / 歌词 / 封面解析 ==============
@@ -1072,7 +1217,10 @@ module.exports = {
   removeSource,
   setSourceEnabled,
   setQuality,
+  setTtmlTemplate,
   setProxy,
+  setSourceVariables,
+  reorderSources,
   getConfig,
   resolveMusicUrl,
   resolveSearch,
@@ -1083,6 +1231,7 @@ module.exports = {
   SOURCE_TIMEOUT_MS,
   __test: {
     requestAsync, getProxyFor, withTimeout, isPrivateHost, assertAllowedUrl,
+    disposeRecord,
     setProbeAudio: (fn) => { _probeOverride = fn; },
     clearLxNeg: () => lxNeg.clear(),
   },

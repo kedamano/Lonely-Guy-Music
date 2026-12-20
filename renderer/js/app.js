@@ -5,6 +5,7 @@ import { Player } from './player.js';
 import { createVisualizer } from './visualizer.js';
 import { startAmbient, stopAmbient } from './ambient.js';
 import { activeLine, parseLRC } from './lyrics.js';
+import { lineProgress, wordProgress } from './karaoke.js';
 import {
   el, icon, hydrateIcons, setIcon, setCover, cover, fmtTime, fmtMs, toast,
   renderPlaylistGrid, renderTrackList, heading, emptyState, trackKey,
@@ -3050,13 +3051,25 @@ function renderLyrics(lines) {
   const karaoke = !!store.get('karaokeLyric') && mode !== 'trans';
   const dragSeek = !!store.get('lyricDragSeek');
   lines.forEach((l) => {
+    const words = Array.isArray(l.words) ? l.words : [];
+    const timed = karaoke && words.length > 0;
     const d = el('div', {
-      class: 'lyric-line' + (karaoke ? ' is-karaoke' : '') + (dragSeek ? ' is-grabbable' : ''),
+      class: 'lyric-line'
+        + (karaoke ? ' is-karaoke' : '')
+        + (timed ? ' has-timed-words' : '')
+        + (dragSeek ? ' is-grabbable' : ''),
       title: dragSeek ? '上下拖拽调整播放进度' : '点击跳转',
     });
+    d.__words = words;
+    d.__timed = timed;
     const main = mode === 'trans' && l.trans ? l.trans : l.text;
-    // 卡拉OK模式：按字符拆 span，已播放部分高亮
-    if (karaoke) {
+    // 逐字歌词有真实时间轴时按词切 span（KRC/LRCX/YRC/QRC/TTML），
+    // 否则退回按字拆分，用整行进度近似扫过。
+    if (timed) {
+      words.forEach((w) => {
+        d.appendChild(el('span', { class: 'lyric-word', text: w.text }));
+      });
+    } else if (karaoke) {
       main.split('').forEach((ch) => {
         const s = el('span', { class: 'lyric-word', text: ch });
         d.appendChild(s);
@@ -3134,28 +3147,68 @@ function bindLyricDrag(node, lineTime) {
   });
 }
 
+// 当前行的扫过进度（0..1）：有逐字时间轴按真实首尾词算，否则按行时长均分。
+// 单独抽出来是因为氛围层每帧都要读一次，只算不写 DOM。
+function lyricProgressAt(cur) {
+  const lines = player.lyricLines;
+  if (!lines || !lines.length || !lyricEls.length) return 0;
+  const idx = activeLine(lines, cur);
+  if (idx < 0) return 0;
+  const node = lyricEls[idx];
+  const timedWords = node?.__timed ? node.__words : null;
+  return lineProgress(cur, lines[idx], timedWords);
+}
+
+function paintKaraoke(cur) {
+  // 逐字擦除：有逐字时间轴时按真实词时间算进度（跳过间奏也不会抢拍），
+  // 没有时间轴才退回整行均分。进度写进行内 --p，由 CSS 渐变裁字消费。
+  const lines = player.lyricLines;
+  if (store.get('karaokeLyric') && lines && lyricEls.length) {
+    const idx = activeLine(lines, cur);
+    if (idx < 0) return;
+    const node = lyricEls[idx];
+    if (!node) return;
+    const timedWords = node?.__timed ? node.__words : null;
+    const frac = lyricProgressAt(cur);
+    if (timedWords && timedWords.length) {
+      // 每个词按自己的时间轴点亮：字多的词占的扫过时间也长，跟唱不会错位
+      const spans = node.querySelectorAll('.lyric-word');
+      timedWords.forEach((w, i) => {
+        const el2 = spans[i];
+        if (!el2) return;
+        const p = wordProgress(cur, w);
+        el2.style.setProperty('--wp', p.toFixed(3));
+        el2.classList.toggle('is-sung', p >= 0.999);
+        el2.classList.toggle('is-current', p > 0 && p < 0.999);
+      });
+    }
+    node.style.setProperty('--p', frac.toFixed(4));
+    // 无逐字时间轴时仍用逐字 opacity 兜底；有真实时间轴则交给渐变扫光
+    if (!timedWords) {
+      const words = node?.querySelectorAll('.lyric-word') || [];
+      const n = words.length;
+      words.forEach((w, i) => {
+        const t = Math.max(0, Math.min(1, frac * n - i));
+        w.style.opacity = (0.42 + 0.58 * t).toFixed(3);
+        w.classList.toggle('is-sung', t >= 0.5);
+      });
+    }
+  }
+}
+
 function updateLyric(cur) {
   const lines = player.lyricLines;
   if (!lines || !lines.length || !lyricEls.length) return;
   const idx = activeLine(lines, cur);
   if (idx !== lastLyricIdx) {
     lastLyricIdx = idx;
-    lyricEls.forEach((e, i) => e.classList.toggle('is-active', i === idx));
-  }
-  // 卡拉OK：逐字擦除点亮（借鉴 Coda RubyText 的逐字 alpha 扫过）
-  // 每次 timeupdate 都按当前播放位置重算当前行每字的已唱比例，
-  // 边界字取小数，形成平滑的逐字高亮，而不是整行一次性点亮。
-  if (store.get('karaokeLyric') && idx >= 0) {
-    const line = lines[idx];
-    const frac = Math.max(0, Math.min(1, (cur - line.time) / Math.max(0.1, (line.duration || 3))));
-    const words = lyricEls[idx]?.querySelectorAll('.lyric-word') || [];
-    const n = words.length;
-    words.forEach((w, i) => {
-      const t = Math.max(0, Math.min(1, frac * n - i));
-      w.style.opacity = (0.42 + 0.58 * t).toFixed(3);
-      w.classList.toggle('is-sung', t >= 0.5);
+    lyricEls.forEach((e, i) => {
+      e.classList.toggle('is-active', i === idx);
+      // 扫过进度只属于当前行，离开时归零，避免上一句整行残留高亮
+      if (i !== idx) e.style.setProperty('--p', '0');
     });
   }
+  paintKaraoke(cur);
   const active = lyricEls[idx];
   if (active && $('np').classList.contains('open')) {
     if (store.get('delayLyricScroll')) {
@@ -3671,7 +3724,13 @@ function openNp() {
   const active = lyricEls.find((e) => e.classList.contains('is-active'));
   if (active) requestAnimationFrame(() => active.scrollIntoView({ block: 'center' }));
   // 氛围层：正在播放页背景随声场能量柔和流动（Coda NowPlayingFluidBackground 思路）
-  startAmbient($('npBg'), () => (viz && viz.energy ? viz.energy : 0));
+  // 同一条 rAF 兼管逐字歌词进度：timeupdate 只有 4Hz，逐字扫光要跟唱必须按帧刷新
+  startAmbient(
+    $('npBg'),
+    () => (viz && viz.energy ? viz.energy : 0),
+    () => lyricProgressAt(player.audio.currentTime || 0),
+    () => paintKaraoke(player.audio.currentTime || 0),
+  );
 }
 function closeNp() {
   $('np').classList.remove('open');
@@ -4100,6 +4159,84 @@ async function refreshMode() {
   if (++modeTicks % 10 === 0) refreshHealth();
 }
 
+/* ---------------- 音源更新提醒 ---------------- */
+// 音源脚本可通过 lx.send('updateAlert', { log, updateUrl }) 提示更新。
+// 每次运行只生效一次（服务端已保证），前端再按 key 记一份「不再提示」。
+const ALERT_IGNORED_KEY = 'guman.alertIgnored';
+
+function alertIgnored() {
+  try {
+    const v = JSON.parse(localStorage.getItem(ALERT_IGNORED_KEY) || '[]');
+    return Array.isArray(v) ? v : [];
+  } catch { return []; }
+}
+
+function ignoreAlertKey(key) {
+  if (!key) return;
+  const list = alertIgnored();
+  if (list.includes(key)) return;
+  list.push(key);
+  try { localStorage.setItem(ALERT_IGNORED_KEY, JSON.stringify(list.slice(-50))); } catch { /* 配额满时忽略 */ }
+}
+
+function dismissAlertDock() {
+  const dock = $('alertDock');
+  if (dock) { dock.remove(); }
+  document.body.classList.remove('has-alertdock');
+}
+
+async function showUpdateAlerts() {
+  let list = [];
+  try {
+    const r = await api.sources();
+    list = (r.list || []).filter((s) => s.updateAlert && s.updateAlert.log);
+  } catch { return; }
+  if (!list.length) return;
+
+  const ignored = alertIgnored();
+  const show = list.filter((s) => !s.updateAlertKey || !ignored.includes(s.updateAlertKey));
+  if (!show.length) return;
+
+  dismissAlertDock();
+  const dock = el('div', { class: 'alertdock', id: 'alertDock', role: 'status' });
+  show.slice(0, 3).forEach((s) => {
+    const card = el('div', { class: 'alertcard' });
+    const head = el('div', { class: 'alertcard__head' });
+    head.appendChild(el('div', { class: 'alertcard__title' }, [icon('cloud'), `${s.name} 有更新`]));
+    const close = el('button', {
+      class: 'btn btn--icon btn--ghost alertcard__close',
+      type: 'button',
+      title: '关闭',
+      'aria-label': `关闭 ${s.name} 的更新提示`,
+    }, [icon('close')]);
+    close.addEventListener('click', () => {
+      if (s.updateAlertKey) ignoreAlertKey(s.updateAlertKey);
+      card.remove();
+      if (!dock.children.length) dismissAlertDock();
+    });
+    head.appendChild(close);
+    card.appendChild(head);
+    card.appendChild(el('div', { class: 'alertcard__body', text: s.updateAlert.log }));
+
+    const foot = el('div', { class: 'alertcard__foot' });
+    const url = s.updateAlert.updateUrl || s.homepage || '';
+    if (/^https?:\/\//i.test(url)) {
+      foot.appendChild(el('a', {
+        class: 'btn btn--small', href: url, target: '_blank', rel: 'noopener noreferrer',
+      }, [icon('link'), '前往更新']));
+    }
+    foot.appendChild(el('button', {
+      class: 'btn btn--small btn--ghost',
+      type: 'button',
+      onclick: () => { location.hash = '#/settings'; dismissAlertDock(); },
+    }, '音源设置'));
+    card.appendChild(foot);
+    dock.appendChild(card);
+  });
+  document.body.appendChild(dock);
+  document.body.classList.add('has-alertdock');
+}
+
 async function boot() {
   hydrateIcons();
 
@@ -4183,6 +4320,8 @@ async function boot() {
   restoreScroll();
   await refreshAccount(); // 登录态决定首屏每日推荐用哪个数据源
   if (currentRoute === 'discover') renderDiscover(routeToken);
+  // 音源更新提醒放在最后：不阻塞首屏，且此时音源脚本已初始化完成
+  setTimeout(() => { showUpdateAlerts().catch(() => {}); }, 1200);
 }
 
 // 列表滚动位置记忆（列表设置 → 记住播放列表滚动位置）

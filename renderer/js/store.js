@@ -37,6 +37,8 @@ const DEFAULTS = {
   errorAutoNext: true,    // 播放错误时自动切换歌曲
   prefetchNext: true,     // 预取下一首（地址 + 首段字节），切歌更快但多耗一点流量
   karaokeLyric: false,    // 使用卡拉OK样式歌词播放
+  ttmlEnabled: false,     // 启用 TTML 逐字歌词（需自备含 {id} 的模板）
+  ttmlTemplate: '',       // TTML 歌词模板，例如 https://example.com/lyric/{id}.ttml
   taskbarProgress: true,  // 在任务栏上显示当前歌曲播放进度
 
   /* ---------- 播放详情页设置 ---------- */

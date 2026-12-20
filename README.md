@@ -8,7 +8,7 @@
 
 在线网易云曲库 · 洛雪自定义音源 · 实时频谱 · 卡拉OK歌词 · 10 段均衡器 · 桌面歌词 · 本地音乐
 
-![Version](https://img.shields.io/badge/version-1.5.0-ff6a2c?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.6.0-ff6a2c?style=flat-square)
 
 
 
@@ -88,7 +88,8 @@
 | 🎚 实时频谱   | Web Audio `AnalyserNode` 环形频谱 + 波形，无音频时待机动画                                      |
 | 🎛 图形均衡器  | 10 段 EQ，多套预设（流行/摇滚/人声/古典/低音增强…），真实作用于音频链路                                        |
 | 🌌 空间音频   | M/S 矩阵立体声加宽 + 卷积混响 + 低音增强 + 动态压缩，**5 套场景预设**（关闭 / 录音室 / 现场 / 耳机 / 夜间），宽度与混响强度可微调 |
-| 🎤 卡拉OK歌词 | LRC 逐行高亮 + 逐字填充 + 当前行缩放，点击任意行跳转播放                                                |
+| 🎤 卡拉OK歌词 | **逐字时间轴**（KRC / LRCX / YRC / QRC / TTML）按词跟唱，逐字流光扫过 + 当前行缩放，点击任意行跳转播放；普通 LRC 退回整行均分 |
+| 📄 逐字歌词格式 | 自动识别酷狗 KRC、酷我 LRCX、QQ 音乐 YRC·QRC，TTML 需自备模板（设置页填写，含 `{id}`）；解码失败静默回落普通 LRC |
 | 🖥 桌面歌词   | 独立无边框透明置顶窗口，三色自定义、字号/加粗/对齐可调、可鼠标穿透                                               |
 | 💤 睡眠定时   | 到点先淡出再暂停，面板内实时倒计时                                                                |
 | 🎨 歌词页背景  | 封面模糊 / 封面主色提取 / 纯净底色三种模式，任意背景下歌词可读                                               |
@@ -274,14 +275,18 @@ scripts/
 
 ## 🎼 洛雪音源系统
 
-完整兼容 [LX Music 自定义源脚本](https://lxmusic.toside.cn/desktop/custom-source)（`globalThis.lx` 事件模型：`inited` / `request` / `updateAlert`）：
+兼容 [LX Music 自定义源脚本](https://lxmusic.toside.cn/desktop/custom-source) 的公开接口（`globalThis.lx` 事件模型：`inited` / `request` / `updateAlert`），并在其上追加了本项目自己的 `@userVariables` 扩展：
 
 - **沙箱执行**：音源脚本运行在 Node `vm` 沙箱，提供 `lx.request`（HTTP 全功能：headers/body/form/formData/timeout/重定向/字节上限）与 `lx.utils`（buffer/crypto/zlib）；默认拒绝访问本机与私网地址（SSRF 尽力防护，可用 `allowPrivateHost` 显式放行）。注意 `vm` **不是安全边界**，只执行可信来源的脚本；
 - **全平台支持**：酷我(kw) / 酷狗(kg) / QQ(tx) / 网易(wy) / 咪咕(mg) / 汽水(qs)；
 - **音质回退**：默认音质可选 FLAC 24bit / FLAC / 320K / 192K / 128K，取不到自动向下回退；
 - **多源容错**：多个音源**并发**解析（单源 8 秒超时），取首个成功结果；全部失败时在 toast 中按注册顺序汇总每个音源的失败原因；
-- **来源管理**：设置 → 自定义源管理，支持导入本地 `.js` / 从 URL 安装 / 启用禁用 / 删除；
+- **来源管理**：设置 → 自定义源管理，支持导入本地 `.js` / 从 URL 安装 / 启用禁用 / 删除 / **上下移调整优先级**（顺序即解析顺序，改完立即重建 registry，不需要重启）；
+- **用户变量（孤男扩展）**：脚本可在文档块声明 `@userVariables`，设置页自动渲染成表单（文本 / 密码 / 数字 / 下拉 / 开关，可标必填），值持久化后在沙箱里以 `lx.userVariables` 注入，脚本重载不丢；密码类字段只写不读，接口返回一律掩码。**这不是洛雪官方 API**，是本项目自有的扩展约定；
+- **更新提醒**：脚本可 `lx.send(lx.EVENT_NAMES.updateAlert, { log, updateUrl })` 提示音源更新，右下角浮层 + 卡片角标展示，可「稍后」或「忽略此版本」；`log` 必传且超过 1024 字符整条丢弃，每次运行只生效一次；
 - **网络代理可控**：音源请求**默认直连，不读取系统代理环境变量**（避免本机失效代理拖垮全部音源）；需要时在「设置 → 网络代理」填写，保存即生效。
+
+> ⚠️ `vm` 只提高利用门槛，不是安全边界。请只导入自己信任的音源脚本。
 
 <details>
 
@@ -294,6 +299,10 @@ scripts/
 | `POST /api/sources/toggle`                       | 启用/禁用 `{ id, enabled }`                                                        |
 | `POST /api/sources/remove`                       | 删除音源 `{ id }`                                                                  |
 | `POST /api/sources/quality`                      | 设置默认音质 `{ quality }`                                                           |
+| `POST /api/sources/reorder`                      | 调整音源优先级 `{ ids: [] }`（顺序即解析顺序）                                                 |
+| `POST /api/sources/variables`                    | 写入音源用户变量 `{ id, values }`（`@userVariables`，孤男扩展）                             |
+| `POST /api/sources/ttml`                         | 保存 TTML 模板 `{ template }`，须为 http(s) 且含 `{id}`                              |
+| `GET /api/lyric/ttml?id=`                        | 按模板取 TTML 逐字歌词（6 小时缓存，失败不缓存）                                               |
 | `POST /api/sources/proxy`                        | 设置网络代理 `{ proxy }`，留空 = 恢复直连                                                   |
 | `POST /api/sources/resolve`                      | 取播放链 `{ sourcePlatform, musicInfo, quality?, sourceId? }`                      |
 | `POST /api/sources/action`                       | 通用动作 `{ action: 'musicUrl'/'lyric'/'pic', ... }`                               |
@@ -356,8 +365,14 @@ node scripts/signing-check.js    # 52 项签名配置（状态机 + entitlements
 node scripts/ci-gate-check.js    # 47 项发版门禁契约（needs 依赖 + 聚合清单 + secrets 注入 + README 版本同步）
 node scripts/tray-menu-check.js  # 14 项托盘菜单（图标表 + 播放态图标切换 + 菜单项与 IPC 通路 + 模板不串味）
 node scripts/hero-pages-check.js # 47 项歌手 / 专辑详情页契约（路由 + 数据归一 + 曲目表 + 空态 + 文案规范）
-npm run check:syntax             # 69 个 JS 文件语法检查（跨平台，Node 实现）
-npm run check:all               # 发版门禁：聚合 14 个 node-only 回归脚本，任一失败即退出非零
+node scripts/source-vars-check.js    # 29 项音源用户变量（@userVariables 解析 + 归一 + 掩码 + 必填）
+node scripts/source-alert-check.js   # 17 项音源更新提醒（长度上限 + 只生效一次 + URL 白名单）
+node scripts/source-order-check.js   # 11 项音源优先级（配置顺序 + registry 重建）
+node scripts/lyrics-formats-check.js # 32 项逐字歌词格式（KRC / LRCX / YRC / QRC + 自动识别）
+node scripts/karaoke-check.js        # 17 项逐字进度（行进度 + 词进度 + 越界夹紧）
+node scripts/ttml-check.js           # 9 项 TTML 取词（模板校验 + 缓存 TTL + 失败不缓存）
+npm run check:syntax             # 81 个 JS 文件语法检查（跨平台，Node 实现）
+npm run check:all               # 发版门禁：聚合 20 个 node-only 回归脚本，任一失败即退出非零
 npx electron scripts/tray-check.js # 15 项托盘图标（ICO 空图回归 + 真实托盘坐标 + 托盘菜单构建）
 npx electron scripts/cache-check.js # 7 项磁盘缓存（写入 → 统计 → 清理 → 幂等）
 node scripts/cache-e2e.js         # 7 项真机存储区验证（需图形界面，走完整 IPC）
@@ -383,7 +398,9 @@ node scripts/cache-e2e.js         # 7 项真机存储区验证（需图形界面
 - [x] **托盘菜单重做**：自绘单色图标替代 emoji，播放/暂停随播放状态换图标，菜单项与播放器共用一条 IPC 通路，迷你模式与显示/隐藏分离
 - [x] **歌手 / 专辑详情页**：歌手页（头像 + 简介 + 热门歌曲 + 全部专辑）与专辑页（封面 + 发行信息 + 整轨列表），都可一键播放全部 / 加入队列
 - [x] **动态主题**：封面取色写入 `--pal-*`，侧栏光晕、播放条、歌词页背景与频谱联动，设置页可关闭
-- [x] **发版测试门禁**：tag 触发的 release 流水线自带 `test` job（语法检查 + 14 个 node-only 回归脚本），三平台构建与发布均 `needs: test`，测试不过绝不出包
+- [x] **发版测试门禁**：tag 触发的 release 流水线自带 `test` job（语法检查 + 20 个 node-only 回归脚本），三平台构建与发布均 `needs: test`，测试不过绝不出包
+- [x] **音源导入对齐**：用户变量表单（`@userVariables`，孤男扩展）、`updateAlert` 更新提醒、音源优先级排序
+- [x] **逐字歌词对齐**：KRC / LRCX / YRC / QRC 解码 + TTML 外挂模板 + 按词时间轴的逐字流光
 - [x] **代码签名 / 公证链路**：`electron-builder.config.js` 按凭据动态启用 Windows SHA256 + RFC3161 时间戳签名、macOS Developer ID + hardened runtime + 公证；未配置证书时自动降级为未签名构建，证书绝不入库
 
 已支持 ✅：应用内自动更新（`electron-updater` + GitHub Releases 源，发布新版本后启动即提示）
@@ -432,6 +449,18 @@ node scripts/cache-e2e.js         # 7 项真机存储区验证（需图形界面
 <summary><b>本地音乐重启后还在吗？</b></summary>
 
 收藏、播放历史、搜索历史、设置均跨会话持久化；本地音乐导入目前为会话级（浏览器 objectURL 限制），重启后需重新导入。
+</details>
+
+<details>
+<summary><b>逐字歌词支持到什么程度？</b></summary>
+
+支持酷狗 KRC、酷我 LRCX、QQ 音乐 YRC / QRC，以及 TTML（需自备模板）。**没有内置 TTML 曲库**——`amll-ttml-db` 之类需要你自行部署或在设置页填一个含 `{id}` 的 http(s) 模板地址，否则不会发起任何请求。非逐字格式（普通 LRC）退回整行均分填充。KRC / LRCX / YRC / QRC 的解析按公开实现推断实现，个别平台的私有变体可能解析不出词级时间，此时静默回落 LRC，不会让歌词整片空白。
+</details>
+
+<details>
+<summary><b>支持加密音频解密 / AutoMix 吗？</b></summary>
+
+目前都不支持。加密音频（ncm / qmc / tm2 / kwm）没有内置解密，只有音源脚本在自己的 `lx.utils.crypto` 里自行解密才可能拿到明文；AutoMix / 节拍分析 / 交叉淡变也尚未实现。
 </details>
 
 ---

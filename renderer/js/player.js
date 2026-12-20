@@ -1,6 +1,6 @@
 // 播放引擎：Web Audio 队列播放、图形均衡器、实时分析、睡眠淡出、队列管理
 import { api } from './api.js';
-import { parseLRC, attachTranslation } from './lyrics.js';
+import { attachTranslation, parseLyricAuto } from './lyrics.js';
 import { store, EQ_FREQS } from './store.js';
 import { trackKey } from './ui.js';
 import { accountState } from './account.js';
@@ -405,16 +405,33 @@ export class Player {
   async _loadLyric(track, token) {
     let lines = [];
     this.lyricTransFrom = '';
+    this.lyricFormat = 'lrc';
     // 下载而来的本地曲目：歌词已随歌落到本地，读后端按 id 回读的那份
     if (track.source === 'local' && track.lyricUrl) {
       try {
         const r = await fetch(track.lyricUrl).then((x) => (x.ok ? x.json() : null));
         if (token !== this._token) return;
-        lines = parseLRC(r && r.data && r.data.lyric);
+        const parsed = parseLyricAuto(r && r.data && r.data.lyric);
+        lines = parsed.lines;
+        this.lyricFormat = parsed.format;
       } catch (_) { lines = []; }
       this.lyricLines = lines;
       this.emit('lyric', lines);
       return;
+    }
+    // TTML 逐字歌词：仅在用户显式开启且填了模板时尝试，失败静默落回常规链路
+    if (store.get('ttmlEnabled') && track.id) {
+      try {
+        const xml = await api.ttmlLyric(track.id);
+        if (token !== this._token) return;
+        const parsed = parseLyricAuto(xml);
+        if (parsed.lines.length) {
+          this.lyricLines = parsed.lines;
+          this.lyricFormat = 'ttml';
+          this.emit('lyric', parsed.lines);
+          return;
+        }
+      } catch (_) { /* 模板为空 / 取回失败：落回常规歌词 */ }
     }
     if (track.source !== 'local') {
       const platform = track.platform || 'wy';
@@ -426,12 +443,16 @@ export class Player {
             const r = await api.sourceLyric(platform, track.musicInfo);
             if (token !== this._token) return;
             const raw = r && (typeof r.lyric === 'string' ? r.lyric : r.lyric && r.lyric.lyric);
-            lines = parseLRC(raw);
+            const parsed = parseLyricAuto(raw);
+            lines = parsed.lines;
+            this.lyricFormat = parsed.format;
           }
         } else {
           const r = await api.lyric(track.id);
           if (token !== this._token) return;
-          lines = parseLRC(r.lrc && r.lrc.lyric);
+          const parsed = parseLyricAuto(r.lrc && r.lrc.lyric);
+          lines = parsed.lines;
+          this.lyricFormat = parsed.format;
           if (attachTranslation(lines, r.tlyric && r.tlyric.lyric).some((l) => l.trans)) {
             this.lyricTransFrom = 'cloud';
           }

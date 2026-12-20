@@ -1,3 +1,9 @@
+import {
+  detectLyricFormat, decodeLRCX, parseEnhancedLRC,
+  parseKRC, parseYRC, parseQRC,
+} from './lyrics-formats.js';
+import { parseTTML } from './lyrics-ttml.js';
+
 // LRC 歌词解析与逐行定位
 export function parseLRC(text) {
   if (!text) return [];
@@ -12,7 +18,7 @@ export function parseLRC(text) {
       const p = tag.match(/\[(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\]/);
       const min = +p[1], sec = +p[2];
       const ms = p[3] ? +String(p[3]).padEnd(3, '0') : 0;
-      lines.push({ time: min * 60 + sec + ms / 1000, text: content });
+      lines.push({ time: min * 60 + sec + ms / 1000, text: content, words: [] });
     });
   });
   lines.sort((a, b) => a.time - b.time);
@@ -22,6 +28,22 @@ export function parseLRC(text) {
     lines[i].duration = next ? Math.max(0.3, next.time - lines[i].time) : 4;
   }
   return lines;
+}
+
+// 统一入口：按内容识别 KRC / LRCX / YRC / QRC，其余一律按普通 LRC 解析。
+// 解码器抛错或解不出行时静默回落到 LRC，避免一句坏歌词让整首变空白。
+const PARSERS = { lrcx: parseEnhancedLRC, krc: parseKRC, yrc: parseYRC, qrc: parseQRC, ttml: parseTTML };
+
+export function parseLyricAuto(text) {
+  const format = detectLyricFormat(text);
+  const parser = PARSERS[format];
+  if (parser) {
+    try {
+      const lines = parser(text);
+      if (lines.length) return { lines, format };
+    } catch (_) { /* 落回 LRC */ }
+  }
+  return { lines: parseLRC(decodeLRCX(text)), format: format === 'unknown' ? 'lrc' : format };
 }
 
 // 网易云 tlyric 的时间轴常与原歌词不一一对应（译文行更少或整体偏移），
