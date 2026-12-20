@@ -731,8 +731,20 @@ let browser = null;
   });
   check('下载进度浮层常驻可见', !!panel && panel.rows >= 1 && panel.hasBar,
     panel ? `${panel.rows} 行 / ${panel.text}` : '浮层未出现');
-  await page.waitForFunction(() => !/正在下载|排队中/.test(document.querySelector('.dlpanel')?.textContent || ''),
-    null, { timeout: 60000 }).catch(() => {});
+  // 进度百分比如 76% 时已不含“正在下载”，不能据此判断结束；以服务端任务状态为准
+  let uiTask = null;
+  for (let i = 0; i < 150; i++) {
+    const list = (await apiGet('/api/download')).data;
+    uiTask = (list.tasks || []).find((x) => (x.name || '').includes('夜曲'));
+    if (uiTask && uiTask.state !== 'queued' && uiTask.state !== 'downloading') break;
+    await page.waitForTimeout(400);
+  }
+  check('界面发起的下载任务在后端完成', !!uiTask && uiTask.state === 'done',
+    uiTask ? `${uiTask.state} ${uiTask.error || ''}` : '无任务');
+  await page.waitForFunction(
+    () => /已保存到本地|已在下载目录|下载完成/.test(document.querySelector('.dlpanel')?.textContent || ''),
+    null, { timeout: 30000 },
+  ).catch(() => {});
   const panelDone = await page.evaluate(() => (document.querySelector('.dlpanel') || {}).textContent || '');
   check('界面下载按钮落到后端任务', /已保存到本地|下载完成/.test(panelDone.replace(/\s+/g, '')),
     panelDone.replace(/\s+/g, ' ').slice(0, 60));
@@ -749,7 +761,13 @@ let browser = null;
   await page.waitForTimeout(2500);
   await page.evaluate(() => { document.querySelector('.dlpanel__close')?.click(); });
   await page.click('.nav__item[data-route="settings"]');
-  await page.waitForTimeout(1500);
+  // 设置页 init() 会并发加载下载清单，等区块真正渲染完再断言，避免固定等待造成假红
+  await page.waitForFunction(() => {
+    const sec = [...document.querySelectorAll('.settings__section')]
+      .find((s) => /下载设置/.test(s.querySelector('.settings__title')?.textContent || ''));
+    return !!sec && /已下载 \d+ 首/.test((sec.querySelector('.settings__proxystatus') || {}).textContent || '')
+      && sec.querySelectorAll('.itemrow').length >= 1;
+  }, null, { timeout: 15000 }).catch(() => {});
   const dlUI = await page.evaluate(() => {
     const secs = [...document.querySelectorAll('.settings__section')];
     const sec = secs.find((s) => /下载设置/.test(s.querySelector('.settings__title')?.textContent || ''));

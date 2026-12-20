@@ -23,19 +23,29 @@ check('主进程传参不带 v 前缀', !!metaLine && !/--guman-meta=v\}\$/.test
 // 2. 渲染层剥离可能的前缀（兼容旧主进程）
 check('关于面板会剥离 v 前缀', /appVersion[\s\S]{0,120}replace\(\/\^v\/i,\s*''\)/.test(settingsSrc), 'settings.js 版本读取');
 
-// 3. 复刻格式化逻辑：两种输入都必须只出现一个 v
-const fmt = (raw) => `孤男音乐 · 桌面声场 v${String(raw).replace(/^v/i, '')} · 当前模式：在线曲库（网易云）。`;
 const pkgVersion = require('../package.json').version;
-for (const raw of [pkgVersion, 'v' + pkgVersion]) {
-  const line = fmt(raw);
-  const vCount = (line.match(/v/gi) || []).length;
-  const ok = line.includes('v' + pkgVersion) && vCount === 1 && !/v\s*v/i.test(line);
-  check(`输入 ${raw} → 输出只含一个 v`, ok, line);
-}
+const heroVersion = (settingsSrc.match(/class:\s*'about__ver',\s*text:\s*`([^`]+)`/) || [])[1] || '';
+const metaVersion = (settingsSrc.match(/\['版本',\s*`([^`]+)`\]/) || [])[1] || '';
+check(
+  '关于页 Hero 版本号只拼接一层 v',
+  heroVersion === 'v${ver}' && !/v\s*v/i.test(heroVersion),
+  heroVersion || 'missing about__ver',
+);
+check(
+  '关于页元信息版本号只拼接一层 v',
+  metaVersion === 'v${ver}' && !/v\s*v/i.test(metaVersion),
+  metaVersion || 'missing meta version',
+);
 
-// 4. i18n 的关于面板模板仍能匹配（否则英文/繁体界面会漏翻这一行）
+// 4. 新关于页的结构化字段必须同时存在于繁体与英文字典
 const i18nSrc = fs.readFileSync(path.join(root, 'renderer/js/i18n.js'), 'utf8');
-check('i18n 关于面板正则仍匹配', /孤男音乐 · 桌面声场 \(v\\S\+\) · 当前模式/.test(i18nSrc), 'PATTERNS');
+const aboutBlocks = [...i18nSrc.matchAll(/\/\/ 关于\r?\n([\s\S]*?)(?=\r?\n\s*音效:)/g)].map((m) => m[1]);
+const aboutKeys = ['版本', '运行模式', '平台', '曲库模式', '下载最新版', '问题反馈', '把曲库和声场'];
+check('i18n 含繁中与英文关于页字典', aboutBlocks.length === 2, `blocks=${aboutBlocks.length}`);
+for (const key of aboutKeys) {
+  const missing = aboutBlocks.filter((block) => !block.includes(key)).length;
+  check(`i18n 关于页字段「${key}」已翻译`, aboutBlocks.length === 2 && missing === 0, `missing=${missing}`);
+}
 
 // 可选：真机校验（需要先退出正在运行的应用）
 if (process.env.GUMAN_VERSION_GUI === '1') {
@@ -47,11 +57,17 @@ if (process.env.GUMAN_VERSION_GUI === '1') {
     await page.click('.nav__item[data-route="settings"]');
     await page.waitForTimeout(1500);
     const about = await page.evaluate(() => {
-      const hit = [...document.querySelectorAll('.settings__desc')].find((n) => /当前模式/.test(n.textContent));
-      return hit ? hit.textContent.trim() : '';
+      const version = document.querySelector('.about__ver')?.textContent?.trim() || '';
+      const meta = [...document.querySelectorAll('.about__meta-row')]
+        .map((row) => row.textContent?.trim() || '');
+      const actions = document.querySelectorAll('.about__action').length;
+      return { version, meta, actions };
     });
-    const ok = /v\d+\.\d+\.\d+/.test(about) && (about.match(/v/gi) || []).length === 1;
-    check('真机「关于」面板版本号', ok, about);
+    const ok = about.version === `v${pkgVersion}`
+      && (about.version.match(/v/gi) || []).length === 1
+      && about.meta.some((row) => row.startsWith(`版本v${pkgVersion}`))
+      && about.actions === 4;
+    check('真机「关于」品牌页版本号与操作入口', ok, JSON.stringify(about));
     await app.close();
     finish();
   })().catch((e) => { console.error('真机校验异常：', e.message); process.exit(1); });

@@ -154,6 +154,13 @@ const ZH_TW = {
   '扫码最快；手机号与邮箱走网易云官方登录接口。凭证只保存在本机用户目录，界面层拿不到。': '掃碼最快；手機號與電子郵件走網易雲官方登入介面。憑證只保存在本機使用者目錄，介面層拿不到。',
   // 音效
   日志目录: '日誌目錄', '运行日志仅保存在本机，排查故障时提供给开发者': '執行日誌僅保存在本機，排查故障時提供給開發者',
+  // 关于
+  '把曲库和声场，装进同一块屏幕。': '把曲庫和聲場，裝進同一塊螢幕。',
+  '多平台搜索、洛雪音源、空间音频与逐字歌词——找到一首歌，也找到它该有的现场。': '多平臺搜尋、洛雪音源、空間音訊與逐字歌詞——找到一首歌，也找到它該有的現場。',
+  多平台搜索: '多平臺搜尋', 洛雪音源: '洛雪音源', 空间音频: '空間音訊', 逐字歌词: '逐字歌詞',
+  下载最新版: '下載最新版', 问题反馈: '問題回饋', '点个 Star': '點個 Star',
+  版本: '版本', 运行模式: '執行模式', 平台: '平臺', 曲库模式: '曲庫模式',
+  开发模式: '開發模式', 生产模式: '生產模式', 请支持正版音乐: '請支持正版音樂',
   音效: '音效', 空间宽度: '空間寬度', 混响强度: '殘響強度', 恢复场景默认: '恢復場景預設',
   听歌模式: '聽歌模式', 舒缓: '舒緩', 专注: '專注', 驾驶: '駕駛', 律动: '律動',
   '叠加在场景之上，随节拍律动': '疊加在場景預設之上，隨節拍律動',
@@ -429,6 +436,46 @@ const ZH_TW = {
   '换一位歌手或去音乐馆逛逛。': '換一位歌手或去音樂館逛逛。',
   '这张专辑没有可播放的曲目': '這張專輯沒有可播放的曲目',
   歌手信息加载失败: '歌手資訊載入失敗', 专辑加载失败: '專輯載入失敗',
+  // 设置 · 可选组件
+  '可选组件 · FFmpeg': '可選元件 · FFmpeg',
+  '可选组件 · 插件': '可選元件 · 外掛',
+  节拍分析: '節拍分析',
+  'TTML 模板，含 {id}，例如 https://example.com/lyric/{id}.ttml':
+    'TTML 範本，含 {id}，例如 https://example.com/lyric/{id}.ttml',
+  'TTML 歌词模板': 'TTML 歌詞範本',
+  'FFmpeg 绝对路径，例如 C:\\ffmpeg\\bin\\ffmpeg.exe':
+    'FFmpeg 絕對路徑，例如 C:\\ffmpeg\\bin\\ffmpeg.exe',
+  'FFmpeg 路径': 'FFmpeg 路徑',
+  '待重排 MP4 绝对路径': '待重排 MP4 絕對路徑',
+  '待重排 MP4 路径': '待重排 MP4 路徑',
+  '输出路径（留空 = 同名 .faststart.mp4）': '輸出路徑（留空 = 同名 .faststart.mp4）',
+  '重排输出路径': '重排輸出路徑',
+  // 设置 · 播放引擎 / 可选组件
+  'AutoMix 拍点对齐': 'AutoMix 拍點對齊',
+  '交叉淡变时长': '交叉淡變時長',
+  '淡变曲线': '淡變曲線',
+  '无缝衔接': '無縫銜接',
+  '优先尝试 TTML 逐字歌词': '優先嘗試 TTML 逐字歌詞',
+  'Enable MP4 faststart 重排': '啟用 MP4 faststart 重排',
+  '启用本地插件': '啟用本機外掛',
+  '自动读取当前曲与下一首的节拍缓存，按拍点启动交叉淡变；没有可信节拍时自动回落普通淡变':
+    '自動讀取目前曲目與下一首的節拍快取，按拍點啟動交叉淡變；沒有可信節拍時自動回落一般淡變',
+  '需先开启交叉淡变；当前为硬切，AutoMix 不会生效':
+    '需先開啟交叉淡變；目前為硬切，AutoMix 不會生效',
+  '后台分析当前曲目的节拍并按曲目缓存，供 AutoMix 对齐拍点；关闭后不再分析，已有缓存仍可使用':
+    '背景分析目前曲目的節拍並按曲目快取，供 AutoMix 對齊拍點；關閉後不再分析，既有快取仍可使用',
+  '自动切歌时两首重叠淡入淡出，0 为直接硬切。建议 3–6 秒；取链太慢时会自动落回硬切，不会卡住不播。':
+    '自動切歌時兩首重疊淡入淡出，0 為直接硬切。建議 3–6 秒；取鏈太慢時會自動落回硬切，不會卡住不播。',
+  '等功率在重叠处总响度最稳；线性过渡更明显；S 曲线两头慢、中间快。':
+    '等功率在重疊處總響度最穩；線性過渡更明顯；S 曲線兩頭慢、中間快。',
+  '提前把下一首缓冲到备用声道，曲间不再等首包；交叉淡变关闭时同样生效':
+    '提前把下一首緩衝到備用聲道，曲間不再等首包；交叉淡變關閉時同樣生效',
+  '仅在你填了模板时生效；失败会自动落回平台自带的 LRC 歌词':
+    '僅在你填了範本時生效；失敗會自動落回平台內建的 LRC 歌詞',
+  '关闭时后端直接返回 disabled，不启动任何子进程':
+    '關閉時後端直接回傳 disabled，不啟動任何子程序',
+  '关闭时会卸载全部已加载插件，并清理它们的定时器与命名空间变量':
+    '關閉時會卸載全部已載入外掛，並清理它們的計時器與命名空間變數',
 };
 
 const EN = {
@@ -585,6 +632,13 @@ const EN = {
   '扫码最快；手机号与邮箱走网易云官方登录接口。凭证只保存在本机用户目录，界面层拿不到。': 'Scanning is fastest; phone and email use NetEase official endpoints. Credentials stay in the local user directory and never reach the UI layer.',
   // 音效
   日志目录: 'Log directory', '运行日志仅保存在本机，排查故障时提供给开发者': 'Logs are stored locally only — share them with the developer when troubleshooting.',
+  // 关于
+  '把曲库和声场，装进同一块屏幕。': 'Your library and your soundstage, on one screen.',
+  '多平台搜索、洛雪音源、空间音频与逐字歌词——找到一首歌，也找到它该有的现场。': 'Multi-platform search, LX sources, spatial audio and word-by-word lyrics — find the song, then find the stage it deserves.',
+  多平台搜索: 'Multi-platform search', 洛雪音源: 'LX sources', 空间音频: 'Spatial audio', 逐字歌词: 'Word-by-word lyrics',
+  下载最新版: 'Download latest', 问题反馈: 'Report an issue', '点个 Star': 'Star on GitHub',
+  版本: 'Version', 运行模式: 'Runtime', 平台: 'Platform', 曲库模式: 'Library mode',
+  开发模式: 'Development', 生产模式: 'Production', 请支持正版音乐: 'Please support the artists.',
   音效: 'Sound FX', 空间宽度: 'Stereo width', 混响强度: 'Reverb', 恢复场景默认: 'Reset to scene defaults',
   听歌模式: 'Listening mode', 舒缓: 'Relax', 专注: 'Focus', 驾驶: 'Drive', 律动: 'Pulse',
   '叠加在场景之上，随节拍律动': 'Stacks on the scene preset and follows the beat',
@@ -882,6 +936,46 @@ const EN = {
   '换一位歌手或去音乐馆逛逛。': 'Try another artist, or browse the library.',
   '这张专辑没有可播放的曲目': 'This album has no playable tracks',
   歌手信息加载失败: 'Failed to load artist info', 专辑加载失败: 'Failed to load album',
+  // Settings · optional components
+  '可选组件 · FFmpeg': 'Optional component · FFmpeg',
+  '可选组件 · 插件': 'Optional component · Plugins',
+  节拍分析: 'Beat analysis',
+  'TTML 模板，含 {id}，例如 https://example.com/lyric/{id}.ttml':
+    'TTML template with {id}, e.g. https://example.com/lyric/{id}.ttml',
+  'TTML 歌词模板': 'TTML lyrics template',
+  'FFmpeg 绝对路径，例如 C:\\ffmpeg\\bin\\ffmpeg.exe':
+    'Absolute FFmpeg path, e.g. C:\\ffmpeg\\bin\\ffmpeg.exe',
+  'FFmpeg 路径': 'FFmpeg path',
+  '待重排 MP4 绝对路径': 'Absolute path of the MP4 to remux',
+  '待重排 MP4 路径': 'MP4 path to remux',
+  '输出路径（留空 = 同名 .faststart.mp4）': 'Output path (leave blank = same name .faststart.mp4)',
+  '重排输出路径': 'Remux output path',
+  // Settings · playback engine / optional components
+  'AutoMix 拍点对齐': 'AutoMix beat alignment',
+  '交叉淡变时长': 'Crossfade length',
+  '淡变曲线': 'Fade curve',
+  '无缝衔接': 'Gapless playback',
+  '优先尝试 TTML 逐字歌词': 'Prefer TTML word-by-word lyrics',
+  'Enable MP4 faststart 重排': 'Enable MP4 faststart remux',
+  '启用本地插件': 'Enable local plugins',
+  '自动读取当前曲与下一首的节拍缓存，按拍点启动交叉淡变；没有可信节拍时自动回落普通淡变':
+    'Reads cached beats for the current and next track, then starts the crossfade on a beat. Falls back to a plain crossfade when no reliable beat grid exists.',
+  '需先开启交叉淡变；当前为硬切，AutoMix 不会生效':
+    'Enable crossfade first — playback currently hard-cuts, so AutoMix has no effect.',
+  '后台分析当前曲目的节拍并按曲目缓存，供 AutoMix 对齐拍点；关闭后不再分析，已有缓存仍可使用':
+    'Analyze beats in the background and cache them per track for AutoMix beat alignment. When off, no new analysis runs; existing caches remain usable.',
+  '自动切歌时两首重叠淡入淡出，0 为直接硬切。建议 3–6 秒；取链太慢时会自动落回硬切，不会卡住不播。':
+    'Overlap the outgoing and incoming track when auto-advancing; 0 means a hard cut. 3–6 s is a good range. If resolving the next stream is too slow, playback falls back to a hard cut instead of stalling.',
+  '等功率在重叠处总响度最稳；线性过渡更明显；S 曲线两头慢、中间快。':
+    'Equal-power keeps perceived loudness steadiest through the overlap; linear is more obvious; S-curve is slow at both ends and fast in the middle.',
+  '提前把下一首缓冲到备用声道，曲间不再等首包；交叉淡变关闭时同样生效':
+    'Buffer the next track on the spare channel ahead of time so track changes don’t wait for the first packet. Works with crossfade off too.',
+  '仅在你填了模板时生效；失败会自动落回平台自带的 LRC 歌词':
+    'Only applies when a template is set; on failure it falls back to the platform’s own LRC lyrics.',
+  '关闭时后端直接返回 disabled，不启动任何子进程':
+    'When off, the backend returns disabled immediately and starts no child process.',
+  '关闭时会卸载全部已加载插件，并清理它们的定时器与命名空间变量':
+    'When off, every loaded plugin is unloaded and its timers and namespaced variables are cleaned up.',
 };
 
 const DICTS = { 'zh-TW': ZH_TW, en: EN };
@@ -889,16 +983,6 @@ const DICTS = { 'zh-TW': ZH_TW, en: EN };
 /* ---------- 动态句子模板（含占位符） ---------- */
 // 每条：{ re: 简体正则, make: (match, dict) => 译文 }
 const PATTERNS = [
-  {
-    re: /^孤男音乐 · 桌面声场 (v\S+) · 当前模式：(.+)。$/,
-    make: (m) => {
-      const online = m[2].startsWith('在线曲库');
-      return {
-        'zh-TW': `孤男音樂 · 桌面聲場 ${m[1]} · 目前模式：${online ? '線上曲庫（網易雲）' : '離線示例曲庫'}。`,
-        en: `Lonely Guy Music · Desktop Soundstage ${m[1]} · Mode: ${online ? 'NetEase online library' : 'offline sample library'}`,
-      }[lang] || m[0];
-    },
-  },
   {
     re: /^当前状态：已配置 (.+?)（密钥只保存在本机用户目录，不会下发到界面）$/,
     make: (m) => ({

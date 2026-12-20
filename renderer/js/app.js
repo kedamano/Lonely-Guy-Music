@@ -455,6 +455,9 @@ async function paintHall(body, token) {
     const g = el('div', { class: 'grid xfade' });
     renderPlaylistGrid(g, (r.playlists || []).map(normalizePlaylist), openPlaylist);
     grid.replaceWith(g);
+    // 音乐馆是异步替换骨架屏，必须在真实卡片插入后再触发一次 reveal；
+    // 否则 .reveal 会一直停在 opacity: 0，看起来像整页空白。
+    revealIn();
     requestAnimationFrame(() => requestAnimationFrame(() => g.classList.add('is-in')));
     body.appendChild(pager({
       page: hallPage, pageCount: hallPageCount, total: hallTotal, unit: '个歌单',
@@ -1140,7 +1143,8 @@ function finishImport(added, skipped = 0) {
     toast(skipped ? '没有可导入的音频文件' : '这些曲目已经在曲库里了');
     return;
   }
-  playCollection(library.all(), 0); // 导入即出声，验证链路可用
+  // 只播刚导入的这批：曲库里已有旧曲时 index 0 未必是新导入的那首
+  playCollection(added, 0); // 导入即出声，验证链路可用
   toast(`已导入 ${added.length} 首本地音乐` + (skipped ? `，跳过 ${skipped} 个不支持的文件` : ''));
 }
 
@@ -4298,7 +4302,7 @@ async function downloadTrack(track, { overwrite = false } = {}) {
   if (!url) return toast(tr('无法获取该歌曲的下载地址'), 3500, 'error');
   toast(tr('已加入下载队列'), 1600);
   try {
-    await api.downloadStart({
+    const started = await api.downloadStart({
       quality: store.get('sourceQuality') === 'flac' ? 'flac' : (store.get('sourceQuality') || '320'),
       overwrite,
       // 歌词文本随曲目一起交给后端：后端取不到歌词时（离线示例/无音源）仍有这一份可落
@@ -4316,6 +4320,8 @@ async function downloadTrack(track, { overwrite = false } = {}) {
       },
       candidates: [url],
     });
+    // 后端可能在第一次轮询前就跑完：先登记任务 id，浮层才能显示「已完成」而不是直接消失
+    if (started?.id) dlSeen.add(started.id);
     pollDownloadTasks();
     await api.downloadList().then((d) => applyDownloadTasks(d.tasks || [])).catch(() => {});
   } catch (e) {

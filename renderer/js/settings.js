@@ -926,13 +926,67 @@ export class SettingsView {
     // 版本号以 package.json 为单一来源（preload 暴露 app.getVersion()）
     // 主进程已改为只传裸版本；这里再剥一次前缀，避免旧版主进程带 v 时显示成「v v1.2.1」
     const ver = String((window.gm && window.gm.appVersion) || '1.0.0').replace(/^v/i, '');
-    aboutSec.appendChild(el('p', { class: 'settings__desc' }, `孤男音乐 · 桌面声场 v${ver} · 当前模式：${modeText}。`));
-    aboutSec.appendChild(el('p', { class: 'settings__desc' }, '在线曲库依赖第三方接口，仅供学习研究；本地音乐与自定义音源均在本机处理。'));
-    if (window.gm && window.gm.electronVersion) {
-      aboutSec.appendChild(el('p', { class: 'settings__desc' }, `Electron ${window.gm.electronVersion} · 运行模式：${window.gm.devMode ? '开发' : '生产'}`));
-    }
+    const platformRaw = String((window.gm && window.gm.platform) || '');
+    const platformName = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' }[platformRaw] || platformRaw || '—';
+    const electronVer = String((window.gm && window.gm.electronVersion) || '—');
+    const runtimeText = window.gm && window.gm.devMode ? '开发模式' : '生产模式';
+    const openUrl = (url) => { if (window.gm && window.gm.openExternal) window.gm.openExternal(url); };
+
+    const about = el('div', { class: 'about' });
+    const hero = el('div', { class: 'about__hero' });
+    hero.appendChild(el('span', { class: 'about__aura', 'aria-hidden': 'true' }));
+    hero.appendChild(el('div', { class: 'about__brand' }, [
+      el('img', { class: 'about__logo', src: '/assets/icon.svg', alt: '', draggable: 'false' }),
+      el('div', { class: 'about__brandtext' }, [
+        el('div', { class: 'about__name' }, [
+          el('span', { text: '孤男音乐' }),
+          el('span', { class: 'about__ver', text: `v${ver}` }),
+        ]),
+        el('div', { class: 'about__tagline', text: '把曲库和声场，装进同一块屏幕。' }),
+      ]),
+    ]));
+    hero.appendChild(el('p', {
+      class: 'about__manifesto',
+      text: '多平台搜索、洛雪音源、空间音频与逐字歌词——找到一首歌，也找到它该有的现场。',
+    }));
+    const chips = el('div', { class: 'about__chips' });
+    ['多平台搜索', '洛雪音源', '空间音频', '逐字歌词', '实时频谱', '本地音乐'].forEach((t) => {
+      chips.appendChild(el('span', { class: 'about__chip', text: t }));
+    });
+    hero.appendChild(chips);
+    const actions = el('div', { class: 'about__actions' });
+    [
+      { label: 'GitHub', icon: 'github', href: 'https://github.com/kedamano/Lonely-Guy-Music' },
+      { label: '下载最新版', icon: 'download', href: 'https://github.com/kedamano/Lonely-Guy-Music/releases' },
+      { label: '问题反馈', icon: 'external', href: 'https://github.com/kedamano/Lonely-Guy-Music/issues' },
+      { label: '点个 Star', icon: 'star', href: 'https://github.com/kedamano/Lonely-Guy-Music' },
+    ].forEach((item) => {
+      actions.appendChild(el('button', {
+        class: 'btn btn--small about__action',
+        type: 'button',
+        onclick: () => openUrl(item.href),
+      }, [icon(item.icon), item.label]));
+    });
+    hero.appendChild(actions);
+    about.appendChild(hero);
+
+    const meta = el('div', { class: 'about__meta' });
+    [
+      ['版本', `v${ver}`],
+      ['运行模式', runtimeText],
+      ['Electron', electronVer],
+      ['平台', platformName],
+      ['曲库模式', modeText],
+    ].forEach(([label, value]) => {
+      meta.appendChild(el('div', { class: 'about__meta-row' }, [
+        el('span', { class: 'about__meta-label', text: label }),
+        el('span', { class: 'about__meta-value', text: value }),
+      ]));
+    });
+    about.appendChild(meta);
+
     // 日志目录：故障诊断时排查用
-    const logRow = el('div', { class: 'settings__item' }, [
+    const logRow = el('div', { class: 'settings__item about__logrow' }, [
       el('div', { class: 'settings__item-main' }, [
         el('div', { class: 'settings__item-label', text: '日志目录' }),
         el('div', { class: 'settings__item-desc', text: '运行日志仅保存在本机，排查故障时提供给开发者' }),
@@ -944,7 +998,20 @@ export class SettingsView {
         }, [icon('folder'), '打开']),
       ]),
     ]);
-    aboutSec.appendChild(logRow);
+    about.appendChild(logRow);
+    about.appendChild(el('p', {
+      class: 'about__footnote',
+      text: '在线曲库依赖第三方接口，仅供学习研究；本地音乐与自定义音源均在本机处理。',
+    }));
+    about.appendChild(el('div', { class: 'about__footer' }, [
+      icon('star'),
+      el('span', { text: 'MIT License' }),
+      el('span', { class: 'about__dot', 'aria-hidden': 'true' }),
+      el('span', { text: `© ${new Date().getFullYear()} 孤男音乐` }),
+      el('span', { class: 'about__dot', 'aria-hidden': 'true' }),
+      el('span', { text: '请支持正版音乐' }),
+    ]));
+    aboutSec.appendChild(about);
     wrap.appendChild(aboutSec);
 
     this.container.appendChild(wrap);
