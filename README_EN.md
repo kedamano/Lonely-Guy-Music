@@ -8,9 +8,9 @@
 
 NetEase online library · LX Music custom sources · Live spectrum · Karaoke lyrics · 10-band EQ · Desktop lyrics · Local music
 
-[![Version](https://img.shields.io/badge/version-1.4.3-ff6a2c?style=flat-square)](https://github.com/kedamano/Lonely-Guy-Music/releases)
+[![Version](https://img.shields.io/badge/version-1.5.0-ff6a2c?style=flat-square)](https://github.com/kedamano/Lonely-Guy-Music/releases)
 [![Electron](https://img.shields.io/badge/Electron-44-47848F?style=flat-square&logo=electron&logoColor=white)](https://www.electronjs.org/)
-[![Tests](https://img.shields.io/badge/tests-523%20checks-passing-3fb950?style=flat-square)](#-ui-regression-tests)
+[![Tests](https://img.shields.io/badge/tests-636%20checks-passing-3fb950?style=flat-square)](#-ui-regression-tests)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8957e5?style=flat-square)](https://github.com/kedamano/Lonely-Guy-Music/releases)
 [![License](https://img.shields.io/badge/license-MIT-c9d1d9?style=flat-square)](LICENSE)
 
@@ -45,6 +45,7 @@ Guman Music aims to do both well —
 | Discover / Explore / Search | Playlist walls, category browsing, type-to-search (300ms debounce) + Enter, keywords preserved across tabs |
 | **Multi-platform search** | Switch between **Aggregate / NetEase / QQ Music / Kugou / Kuwo / Migu / Qishui**; aggregate search merges the same song into one row with source badges and "N sources", auto-switches source when playback fails — **QQ / Kugou / Kuwo search and play without any source script; Migu searches natively and resolves via cross-platform fallback** |
 | Playlist detail | Play all / shuffle / queue the whole playlist |
+| Artist / album detail | `#/artist/:id` and `#/album/:id`: artist hero with bio, hot tracks and an album shelf; album cover, release info and track table; artist/album names in track rows are clickable |
 | Playback controls | Play/pause/prev/next, list·single·sequential loop, draggable progress & volume |
 | Play queue | Drawer management: add, remove, jump; insert at top or bottom |
 | Favorites & history | Removable/clearable, persisted across sessions, per-song resume position |
@@ -70,10 +71,12 @@ Guman Music aims to do both well —
 | 📂 Local music | Drag in files/folders (mp3/flac…), same player and soundstage as the online library |
 | ⬇️ Download | One-click download from track rows and lyrics page; naming rules and directory configurable |
 | 🪟 Mini mode | Custom title bar + real resizable always-on-top window; system tray |
+| 🧲 Tray menu | Runtime-drawn monochrome icons (no binary assets), current-track row, play/pause state sync, mini-mode checkbox, dark/light theme aware |
 | ⌨️ Global media keys | `MediaPlayPause` etc. + tray playback controls |
 | 🧭 OS media session | Windows/macOS media panel shows track info; taskbar icon shows live progress |
 | 🌐 Trilingual UI | 简体中文 / 繁體中文 / English, instant switch |
 | 🎭 4 accent colors | Signal Amber / Neon Purple / Electric Cyan / Rose — all colors derived via CSS `color-mix` |
+| 🎨 Dynamic theme | Accent colors extracted from the current cover art — hue-averaged on a circle, weighted against grey/dark areas, cached per URL; can be turned off |
 | 🪶 Performance friendly | 6 font sizes, 4 window sizes, animations can be disabled |
 
 ### 🛡 Reliability details
@@ -292,12 +295,12 @@ Every platform-resolution candidate is first probed with `Range: bytes=0-65535`:
 
 ## 🧪 UI Regression Tests
 
-Playwright-based real-interaction regression (**523 assertions** total):
+Playwright-based real-interaction regression (**636 assertions** total):
 
 ```bash
 npm start                        # or ENABLE_NCM=0 node server/index.js
-node scripts/ui-check.js         # 65 interaction checks + screenshots
-node scripts/ui-smoke.js         # 73 full smoke checks (covers/pagination/settings/i18n/cache/prefetch…)
+node scripts/ui-check.js         # 104 interaction checks + screenshots
+node scripts/ui-smoke.js         # 74 full smoke checks (covers/pagination/settings/i18n/cache/prefetch…)
 node scripts/proxy-check.js      # 12 proxy mechanism unit tests
 node scripts/search-guide-check.js # 19 search-guide & i18n checks
 node scripts/platform-search-check.js --offline # 51 aggregate-search/resolution checks (normalization/merge/probe/SSRF)
@@ -311,10 +314,12 @@ node scripts/cloud-playlist-check.js # 47 cloud-playlist editing checks (NCM wri
 node scripts/np-overlay-check.js # 26 now-playing isolation checks (opaque base + stacking + no bleed during fade + queue/mini regressions)
 GUMAN_NP_URL=http://127.0.0.1:3000/ node scripts/np-overlay-check.js # adds 7 real-Chromium hit-test checks
 node scripts/signing-check.js # 52 signing-config checks (state machine + entitlements + no certs in repo + CI wiring + config naming)
-node scripts/ci-gate-check.js # 45 release-gate contracts (needs graph + aggregation list + secrets wiring)
-npm run check:syntax        # syntax-check 65 JS files (cross-platform, Node-based)
-npm run check:all           # release gate: aggregates 12 node-only scripts, fails on any error
-npx electron scripts/tray-check.js # 5 tray icon checks (ICO empty-image regression + real bounds)
+node scripts/ci-gate-check.js # 47 release-gate contracts (needs graph + aggregation list + README version sync + secrets wiring)
+node scripts/tray-menu-check.js # 14 tray-menu checks (order/icons/labels/checkbox/truncation/no emoji)
+node scripts/hero-pages-check.js # 47 artist/album detail checks (routes/guman:open wiring/null guards/CSS/responsive)
+npm run check:syntax        # syntax-check 69 JS files (cross-platform, Node-based)
+npm run check:all           # release gate: aggregates 14 node-only scripts, fails on any error
+npx electron scripts/tray-check.js # 15 tray icon checks (9 menu glyphs decoded, uniform width, ICO regression + real bounds)
 npx electron scripts/cache-check.js # 7 disk-cache checks (write → measure → clear → idempotent)
 node scripts/cache-e2e.js         # 7 on-device storage checks (needs a GUI, full IPC path)
 ```
@@ -336,7 +341,11 @@ Covers: live search / tab switching / playback / seek dragging / favorites / que
 - [x] **LX-source URL validation & auto-fallback**: resolved links are content-probed; dead/expired links fail over to the next source, and total failure falls back to native + cross-platform resolution; a failed playback auto-retries with source switching
 - [x] **Default sound sources (built-in) + LX list auto-probe**: on first launch auto-imports and enables the five community sources (SixYin / LX-Official / Flower / Huibq / JuheApi); periodically probes the lxmusic.ijinshan.com source list to sync the latest addresses; settings page can trigger an immediate update
 - [x] **Cloud playlist editing + QQ sign-in UI**: create / rename / delete cloud playlists and add / remove tracks from the client, written straight back to NetEase; paste a QQ Music cookie in Settings to auto-extract `uin` / `qm_keyst` — no more editing `platform-auth.json` by hand
-- [x] **Release test gate**: a `test` job (syntax check + 12 node-only regression scripts) runs inside the tag-triggered release workflow; all three platform builds and the publish job `need` it — no package is produced when tests fail
+- [x] **Release test gate**: a `test` job (syntax check + 14 node-only regression scripts) runs inside the tag-triggered release workflow; all three platform builds and the publish job `need` it — no package is produced when tests fail
+- [x] **Site-wide UI refresh**: unified `hero` / `shelf` / `section` / `reveal` / `emptyState` primitives, card and row press feedback, scroll-aware hover suppression, and 1180/900/720 breakpoints
+- [x] **Tray menu rebuild**: runtime-drawn icons, current-track row, live play/pause state and mini-mode checkbox — no emoji glyphs
+- [x] **Artist / album pages**: two new routes with offline mock support, plus `guman:open` event wiring so every artist/album name in the UI is a link
+- [x] **Dynamic theme**: cover-art palette extraction with circular hue averaging, feeding sidebar glow, player bar, detail heroes and the lyrics window
 - [x] **Code signing / notarization pipeline**: `electron-builder.config.js` conditionally enables Windows SHA256 + RFC3161 timestamp signing and macOS Developer ID + hardened runtime + notarization; builds degrade to unsigned automatically when no certificate is configured, and no certificate ever enters the repo
 
 ---

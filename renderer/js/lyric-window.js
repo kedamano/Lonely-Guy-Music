@@ -48,8 +48,33 @@ function applyStyle() {
   window.gm?.lyricLock?.(locked);
 }
 
+let swapSeq = 0;
+
 function setLyric(text, sub) {
-  lineEl.textContent = text || '孤男音乐';
+  const next = text || '孤男音乐';
+  if (lineEl.textContent === next) {
+    applySub(sub);
+    return;
+  }
+  const seq = ++swapSeq;
+  lineEl.classList.add('is-swapping');
+  const swap = () => {
+    if (seq !== swapSeq) return;
+    lineEl.textContent = next;
+    applySub(sub);
+    requestAnimationFrame(() => lineEl.classList.remove('is-swapping'));
+  };
+  // 首行没有旧内容时直接切换，不做淡出
+  if (!lineEl.textContent) {
+    lineEl.classList.remove('is-swapping');
+    lineEl.textContent = next;
+    applySub(sub);
+    return;
+  }
+  setTimeout(swap, 140);
+}
+
+function applySub(sub) {
   if (sub) {
     subEl.textContent = sub;
     subEl.style.display = '';

@@ -72,6 +72,17 @@ export function trackKey(t) {
   return t.source === 'local' ? String(t.url || t.id) : String(t.id);
 }
 
+// 借鉴 Coda 的 AnimationCache：同一条目（歌单/曲目）在本次会话里只播一次入场，
+// 之后再渲染直接呈现。否则在「我的」各 tab 间来回切换时，整批卡片会一遍遍重放
+// 淡入 + 上浮，看着像内容在闪。列表重排仍是新节点，动画照常触发。
+const ANIMATED = new Set();
+export function markAnimated(key) {
+  if (!key) return false;
+  const seen = ANIMATED.has(key);
+  if (!seen) ANIMATED.add(key);
+  return seen;
+}
+
 // 多平台搜索结果在曲目行上标注来源，避免全部显示成「网易云」
 export const PLATFORM_LABELS = { all: '聚合', wy: '网易云', tx: 'QQ 音乐', kg: '酷狗', kw: '酷我', mg: '咪咕', qs: '汽水' };
 
@@ -88,7 +99,7 @@ export function proxyUrl(url, size = 0) {
   return '/api/proxy?url=' + encodeURIComponent(src);
 }
 
-export function setCover(node, seed, picUrl) {
+export function setCover(node, seed, picUrl, fallbackIcon = 'music') {
   if (!node) return;
   node.innerHTML = '';
   node.classList.remove('is-fallback');
@@ -97,14 +108,14 @@ export function setCover(node, seed, picUrl) {
     node.style.backgroundImage = gradientFor(seed || node.id || 'guman');
     node.classList.add('is-fallback');
     node.innerHTML = '';
-    node.appendChild(el('div', { class: 'cover-fallback' }, [icon('music')]));
+    node.appendChild(el('div', { class: 'cover-fallback' }, [icon(fallbackIcon)]));
   };
 
   if (picUrl) {
     // 先用渐变占位，避免图片加载期间的空白
     node.style.backgroundImage = gradientFor(seed || node.id || 'guman');
     node.classList.add('is-fallback');
-    node.appendChild(el('div', { class: 'cover-fallback' }, [icon('music')]));
+    node.appendChild(el('div', { class: 'cover-fallback' }, [icon(fallbackIcon)]));
     // 图片本身直接可见：早先用「不可见探针 + background-image」两步走，
     // 同一张图要解码两次；现在加载完只是淡入，省掉一次解码和一次重绘。
     const img = el('img', {
@@ -174,24 +185,34 @@ export function playCountText(n) {
  * @param {object} opts 可选
  *   opts.menuFor(pl) → 菜单项数组；返回空数组表示该卡片没有更多操作（不渲染按钮）。
  *   用于「我的云端歌单」的删除/重命名，普通歌单网格不受影响。
+ *   opts.shelf → true 时渲染成横向货架（借鉴 Coda 的 Shelf），否则纵向网格。
  */
 export function renderPlaylistGrid(container, playlists, onOpen, opts = {}) {
-  container.innerHTML = '';
+  const target = opts.shelf ? shelf() : container;
+  const track = opts.shelf ? target.querySelector('.shelf__track') : container;
+  track.innerHTML = '';
   if (!playlists.length) {
-    container.appendChild(emptyState({ iconName: 'hall', title: '没有找到歌单', desc: '换个分类或关键词试试。' }));
+    (opts.shelf ? container : track).appendChild(emptyState({ iconName: 'hall', title: '没有找到歌单', desc: '换个分类或关键词试试。' }));
     return;
   }
   playlists.forEach((pl, i) => {
+    const seen = markAnimated(`pl:${pl.id || pl.name}`);
     const card = el('div', {
-      class: 'pl-card reveal',
+      class: 'pl-card' + (seen ? '' : ' reveal'),
       role: 'button',
       tabindex: '0',
       dataset: { idx: String(i) },
       'aria-label': `打开歌单 ${pl.name}`,
     });
     // 错峰入场控制在 108ms 内：原来最多 320ms，点进页面会有明显的「还在一个个冒出来」
-    card.style.transitionDelay = Math.min(i, 6) * 18 + 'ms';
+    if (!seen) card.style.transitionDelay = Math.min(i, 6) * 18 + 'ms';
     card.appendChild(cover(pl.id || pl.name, pl.picUrl));
+    // Coda 的 PlayCountBadge：封面角落的胶囊，播放量直接压在封面上，扫一眼就看到热度
+    if (pl.playCount != null) {
+      card.querySelector('.pl-card__cover').appendChild(el('div', {
+        class: 'pl-card__count',
+      }, [icon('play'), el('span', { text: playCountText(pl.playCount) })]));
+    }
     const playBtn = el('button', { class: 'pl-card__play', 'data-act': 'open', title: '打开歌单', 'aria-label': '打开歌单' }, [icon('play')]);
     card.querySelector('.pl-card__cover').appendChild(playBtn);
     if (opts.menuFor && (opts.menuFor(pl) || []).length) {
@@ -205,9 +226,10 @@ export function renderPlaylistGrid(container, playlists, onOpen, opts = {}) {
       class: 'pl-card__meta',
       text: [pl.playCount != null ? playCountText(pl.playCount) : '', pl.creator?.nickname || ''].filter(Boolean).join(' · '),
     }));
-    container.appendChild(card);
+    track.appendChild(card);
   });
-  bindGridDelegation(container, playlists, onOpen, opts);
+  bindGridDelegation(track, playlists, onOpen, opts);
+  if (opts.shelf) container.appendChild(target);
 }
 
 /* 歌单网格也用委托：卡片数量动辄几十上百，逐张绑 click/keydown 纯属浪费 */
@@ -397,6 +419,53 @@ export function confirmModal({ title = '确认操作', desc = '', okText = '确�
 }
 
 /* ---------------- 曲目列表 ---------------- */
+/* 歌手 / 专辑单元格：能拿到 id 就渲染成可点的入口（→ 详情页），
+ * 拿不到（平台搜索链路没有这两个字段）就退回纯文本，避免出现死链。
+ * 真正的跳转由 app.js 监听 window 上的 guman:open 事件处理，
+ * 这样 ui.js 不用反向依赖编排层。 */
+function openDetail(kind, id) {
+  if (!id) return;
+  window.dispatchEvent(new CustomEvent('guman:open', { detail: { kind, id: String(id) } }));
+}
+
+function artistCell(t) {
+  const names = Array.isArray(t.artistNames) && t.artistNames.length
+    ? t.artistNames
+    : String(t.artist || '').split('/').filter(Boolean);
+  const ids = Array.isArray(t.artistIds) ? t.artistIds : [];
+  const node = el('div', { class: 'track__artist' });
+  if (!names.length) { node.textContent = '未知艺人'; return node; }
+  names.forEach((name, i) => {
+    if (i) node.appendChild(document.createTextNode('/'));
+    const id = ids[i];
+    if (!id) { node.appendChild(document.createTextNode(name)); return; }
+    node.appendChild(el('span', {
+      class: 'track__artist-link',
+      role: 'link',
+      tabindex: '-1',
+      dataset: { artistId: String(id) },
+      title: `查看歌手 ${name}`,
+      text: name,
+    }));
+  });
+  return node;
+}
+
+function albumCell(t) {
+  const node = el('div', { class: 'track__album' });
+  if (!t.album) return node;
+  if (!t.albumId) { node.textContent = t.album; return node; }
+  node.appendChild(el('span', {
+    class: 'track__album-link',
+    role: 'link',
+    tabindex: '-1',
+    dataset: { albumId: String(t.albumId) },
+    title: `查看专辑 ${t.album}`,
+    text: t.album,
+  }));
+  return node;
+}
+
 function syncFavButton(btn, on) {
   btn.classList.toggle('is-on', on);
   btn.title = on ? '取消收藏' : '收藏';
@@ -425,13 +494,17 @@ export function renderTrackList(container, tracks, {
     const active = String(t.id) === String(currentId) &&
       (!currentSource || !t.source || t.source === currentSource) &&
       (currentSource || !t.source || t.source !== 'local' || String(t.id) === String(currentId));
+    const seen = markAnimated(`tr:${t.source || 'online'}:${trackKey(t)}`);
     const row = el('div', {
-      class: 'track' + (active ? ' is-active' : '') + (showAlbum ? '' : ' track--noalbum'),
+      class: 'track' + (seen ? '' : ' reveal') + (active ? ' is-active' : '') + (showAlbum ? '' : ' track--noalbum'),
       role: 'button',
       tabindex: '0',
       dataset: { idx: String(i), trackId: String(t.id), trackSource: t.source || 'online' },
       'aria-label': `${t.name}${t.artist ? ' - ' + t.artist : ''}`,
     });
+    // 列表错峰入场：借鉴 Coda 的 StaggeredAppearanceModifier，
+    // 逐行淡入 + 下移，每行 40ms、封顶 400ms，长列表也不会拖成「还在一个个冒出来」
+    if (!seen) row.style.transitionDelay = Math.min(i, 10) * 40 + 'ms';
 
     const idx = el('div', { class: 'track__idx' }, [
       el('span', { class: 'track__num', text: String(i + 1).padStart(2, '0') }),
@@ -470,10 +543,10 @@ export function renderTrackList(container, tracks, {
 
     row.appendChild(el('div', { class: 'track__main' }, [
       el('div', { class: 'track__title' }, titleKids),
-      el('div', { class: 'track__artist', text: t.artist || '未知艺人' }),
+      artistCell(t),
     ]));
 
-    if (showAlbum) row.appendChild(el('div', { class: 'track__album', text: t.album || '' }));
+    if (showAlbum) row.appendChild(albumCell(t));
 
     const actions = el('div', { class: 'track__actions' });
     if (onAddQueue) {
@@ -516,10 +589,22 @@ function bindTrackDelegation(container, tracks, opts) {
     return t ? { row, t, i: Number(row.dataset.idx) } : null;
   };
 
+  // 行内的歌手 / 专辑链接（有 id 时才渲染）：返回 { kind, id }
+  const linkOf = (e) => {
+    const a = e.target.closest ? e.target.closest('[data-artist-id],[data-album-id]') : null;
+    if (!a || !container.contains(a)) return null;
+    if (a.dataset.artistId) return { kind: 'artist', id: a.dataset.artistId };
+    if (a.dataset.albumId) return { kind: 'album', id: a.dataset.albumId };
+    return null;
+  };
+
   container.addEventListener('click', (e) => {
     const hit = hitOf(e);
     if (!hit) return;
     const o = st.opts || {};
+    // 行内的歌手 / 专辑名是独立入口：先拦下来，避免顺带触发整行的播放
+    const credit = linkOf(e);
+    if (credit) { e.stopPropagation(); openDetail(credit.kind, credit.id); return; }
     const btn = e.target.closest('[data-act]');
     if (btn && container.contains(btn)) {
       e.stopPropagation();
@@ -584,8 +669,9 @@ function pageList(page, pageCount) {
 // 分页条：info（总数/当前页）+ 页码按钮。onChange(page) 由调用方决定翻页方式
 // （服务端翻页重新请求 / 客户端切片重渲染）。
 export function pager({ page = 1, pageCount = 1, total = null, unit = '项', onChange }) {
-  const wrap = el('div', { class: 'pager' });
-  const info = el('div', { class: 'pager__info' });
+  const wrap = el('div', { class: 'pager', role: 'navigation', 'aria-label': '分页' });
+  // aria-live：翻页后只换内容不换焦点，读屏需要主动播报新的「第 x / y 页」
+  const info = el('div', { class: 'pager__info', 'aria-live': 'polite' });
   const infoParams = total != null
     ? { n: total, unit: tr(unit), page, pages: pageCount, showPage: pageCount > 1 }
     : { page, pages: pageCount, showPage: true };
@@ -597,6 +683,7 @@ export function pager({ page = 1, pageCount = 1, total = null, unit = '项', onC
     class: 'pager__btn' + (opts.active ? ' is-active' : ''),
     title: opts.title || `第 ${p} 页`,
     'aria-label': opts.title || `第 ${p} 页`,
+    'aria-current': opts.active ? 'page' : null,
     disabled: !!opts.disabled,
     onclick: () => onChange(p),
   }, child);
@@ -627,4 +714,53 @@ export function skeletonCards(count = 6) {
 }
 export function skeletonRows(count = 8) {
   return el('div', { class: 'tracklist' }, Array.from({ length: count }, () => el('div', { class: 'skeleton skeleton-row' })));
+}
+
+/* ---------------- 横向货架（借鉴 Coda 的 Shelf） ----------------
+ * 桌面端宽屏下，纵向网格会把「精选歌单」压成三四行、把首屏撑得很长；
+ * 改成横向轨道后，右侧露出下一张卡片的一角，暗示「还能往右滑」，
+ * 首屏能同时容纳更多区块，也更接近流媒体客户端的浏览节奏。
+ *
+ * 实现要点：
+ *   - 容器 padding 与页面同宽，轨道内部负 margin 抵消，让卡片能贴着页面边缘滚出
+ *   - 滚轮纵向手势在轨道内转成横向滚动（桌面鼠标最常见的滑法）
+ *   - 左右两端各挂一个渐隐遮罩 + 箭头按钮，滚到头时自动隐藏
+ */
+export function shelf({ children = [], className = '' } = {}) {
+  const wrap = el('div', { class: ('shelf ' + className).trim() });
+  const track = el('div', { class: 'shelf__track', tabindex: '0', role: 'region' });
+  (Array.isArray(children) ? children : [children]).forEach((c) => c && track.appendChild(c));
+  wrap.appendChild(track);
+
+  const prev = el('button', { class: 'shelf__arrow shelf__arrow--prev', title: '向左', 'aria-label': '向左滚动' }, [icon('chevron-left')]);
+  const next = el('button', { class: 'shelf__arrow shelf__arrow--next', title: '向右', 'aria-label': '向右滚动' }, [icon('chevron-right')]);
+  wrap.append(prev, next);
+
+  const step = () => Math.max(track.clientWidth * 0.8, 240);
+  const sync = () => {
+    const overflow = track.scrollWidth - track.clientWidth > 8;
+    wrap.classList.toggle('is-overflow', overflow);
+    wrap.classList.toggle('at-start', track.scrollLeft <= 4);
+    wrap.classList.toggle('at-end', track.scrollLeft + track.clientWidth >= track.scrollWidth - 4);
+  };
+  prev.addEventListener('click', () => track.scrollBy({ left: -step(), behavior: 'smooth' }));
+  next.addEventListener('click', () => track.scrollBy({ left: step(), behavior: 'smooth' }));
+
+  // 纵向滚轮 → 横向滚动：只在轨道确实溢出时接管，避免把整页滚动吃掉
+  track.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    if (track.scrollWidth - track.clientWidth <= 8) return;
+    e.preventDefault();
+    track.scrollLeft += e.deltaY;
+  }, { passive: false });
+
+  track.addEventListener('scroll', sync, { passive: true });
+  // 卡片是异步塞进来的（骨架屏 → 真实数据），用 ResizeObserver 兜住首次布局
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => sync());
+    ro.observe(track);
+    track.__shelfRO = ro;
+  }
+  requestAnimationFrame(sync);
+  return wrap;
 }

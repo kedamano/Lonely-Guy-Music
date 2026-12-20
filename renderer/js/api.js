@@ -174,6 +174,8 @@ export const api = {
   songDetail: (ids) => request('/song/detail', { ids: Array.isArray(ids) ? ids.join(',') : ids }),
   album: (id) => memo('album:' + id, () => request('/album', { id })),
   artistTop: (id) => memo('artist:' + id, () => request('/artists', { id })),
+  artistAlbums: (id, limit = 50, offset = 0) =>
+    memo(`artistalbums:${id}:${limit}:${offset}`, () => request('/artist/album', { id, limit, offset })),
   recommendSongs: () => memo('rec:songs', () => request('/recommend/songs')),
   recommendResource: () => memo('rec:resource', () => request('/recommend/resource')),
   personalizedNewsong: () => memo('rec:newsong', () => request('/personalized/newsong')),
@@ -272,17 +274,25 @@ export function normalizePlaylist(p) {
 
 // 归一化：网易云曲目 → 统一曲目对象
 export function normalizeTrack(t) {
-  const artists = (t.ar || t.artists || []).map((a) => a.name).join('/') || '未知艺人';
+  const arList = t.ar || t.artists || [];
+  const artists = arList.map((a) => a.name).join('/') || '未知艺人';
   const album = (t.al && t.al.name) || (t.album && t.album.name) || '';
   // 封面回退链：专辑图 → 艺人图（网易云部分歌曲无专辑封面字段）
   const albumPic = (t.al && t.al.picUrl) || (t.album && t.album.picUrl)
     || (t.ar && t.ar[0] && t.ar[0].picUrl)
     || (t.artists && t.artists[0] && t.artists[0].img1v1Url) || '';
+  // 详情页跳转要用 id：曲目行里的「歌手 / 专辑」是可点入口，
+  // 但平台搜索链路的曲目没有这两个字段，渲染侧要做空值保护。
+  const artistIds = arList.map((a) => a && a.id).filter(Boolean).map(String);
+  const albumId = ((t.al && t.al.id) || (t.album && t.album.id) || '').toString();
   return {
     id: String(t.id),
     name: t.name || '未知曲目',
     artist: artists,
+    artistNames: arList.map((a) => (a && a.name) || '').filter(Boolean),
+    artistIds,
     album,
+    albumId,
     albumPic,
     duration: t.dt || t.duration || 0,
     source: 'online',

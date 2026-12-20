@@ -38,9 +38,13 @@ function check(name, ok, detail = '') {
   });
   check('发现页歌单卡片 > 0 且可见', cards > 0 && cardOpacity === '1', `${cards} 张, opacity=${cardOpacity}`);
   // 封面应真实加载成功（经 /api/proxy），而非停留在渐变占位
+  // 首页改版后首屏是 hero 区，封面货架被推到折线以下；封面是 loading="lazy"，
+  // 不滚动到可视区就不会发请求，所以先滚到封面区再断言，避免把懒加载误判成封面加载失败。
+  await page.locator('.pl-card__cover').first().scrollIntoViewIfNeeded().catch(() => {});
   await page.waitForTimeout(2500);
   const coverStat = await page.evaluate(() => {
-    const covers = [...document.querySelectorAll('.pl-card__cover')];
+    // 只取前 12 张（首屏货架可见范围），后面的横向货架还在视口右侧、按需加载
+    const covers = [...document.querySelectorAll('.pl-card__cover')].slice(0, 12);
     // 封面现在是 <img class="cover-img">，加载完加 is-ready；旧实现是 background-image，两种都认
     const loaded = covers.filter((c) => {
       if (c.classList.contains('is-fallback')) return false;
@@ -51,7 +55,7 @@ function check(name, ok, detail = '') {
     return { total: covers.length, loaded: loaded.length };
   });
   check('发现页封面真实加载（非占位）', coverStat.total > 0 && coverStat.loaded / coverStat.total >= 0.5,
-    `已加载 ${coverStat.loaded}/${coverStat.total}`);
+    `首屏已加载 ${coverStat.loaded}/${coverStat.total}`);
 
   // ---------- 3. 导航：每个侧边栏项 ----------
   for (const route of ['hall', 'search', 'local', 'mine', 'settings', 'discover']) {

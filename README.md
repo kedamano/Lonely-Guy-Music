@@ -8,13 +8,13 @@
 
 在线网易云曲库 · 洛雪自定义音源 · 实时频谱 · 卡拉OK歌词 · 10 段均衡器 · 桌面歌词 · 本地音乐
 
-![Version](https://img.shields.io/badge/version-1.4.3-ff6a2c?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.5.0-ff6a2c?style=flat-square)
 
 
 
 ![Electron](https://img.shields.io/badge/Electron-44-47848F?style=flat-square\&logo=electron\&logoColor=white)
 
-![Tests](https://img.shields.io/badge/tests-523%20checks-passing-3fb950?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-636%20checks-passing-3fb950?style=flat-square)
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8957e5?style=flat-square)
 
@@ -73,6 +73,7 @@
 | 发现 / 音乐馆 / 搜索 | 精选歌单墙、分类浏览、输入即搜（300ms 防抖）+ 回车执行，切页保留关键词与结果                                                                                                |
 | **多平台搜索**     | 一键切换 **聚合 / 网易云 / QQ 音乐 / 酷狗 / 酷我 / 咪咕 / 汽水**，直接按平台检索；聚合搜索把同一首歌合并为一行，标注来源徽标与「N 个来源」，播放失败自动换源；**QQ / 酷狗 / 酷我不配音源也能搜能播，咪咕可原生搜索、播放走跨平台同曲兜底** |
 | 歌单详情          | 一键播放全部 / 随机播放 / 整单加入队列                                                                                                                    |
+| **歌手 / 专辑详情** | 点歌手名或专辑名直达详情页：歌手页给出头像、简介、热门歌曲与全部专辑，专辑页给出封面、发行信息与整轨列表，都可一键播放全部 / 加入队列 |
 | 播放控制          | 播放/暂停/上一首/下一首、列表·单曲·顺序三种循环、拖拽进度与音量                                                                                                        |
 | 播放队列          | 抽屉式管理，可增删、跳播，插入位置可选顶部/底部                                                                                                                  |
 | 收藏与历史         | 可移除/清空，跨会话持久化，每首歌记住上次播放进度                                                                                                                 |
@@ -99,6 +100,8 @@
 | 📂 本地音乐   | 拖入或选择文件/文件夹导入 mp3/flac 等，与在线曲库共用同一套播放器与声场                  |
 | ⬇️ 下载     | 曲目行与歌词页一键下载，命名规则与目录可配置                                     |
 | 🪟 迷你模式   | 自定义标题栏 + 真实缩放置顶；系统托盘常驻                                     |
+| 🧲 托盘菜单    | 托盘菜单带自绘单色图标与播放状态：显示/隐藏、播放·暂停（随状态换图标）、上一首/下一首、迷你模式、退出，全部走同一条 IPC 通路 |
+| 🎨 动态主题    | 从当前封面提取主色写入 `--pal-*`，侧栏光晕、播放条、歌词页背景与频谱一起流动；可在设置页一键关闭 |
 | ⌨️ 全局媒体键  | `MediaPlayPause` 等媒体键 + 托盘播放控制                             |
 | 🧭 系统媒体会话 | Windows/macOS 媒体面板显示曲目信息，任务栏图标实时显示播放进度                     |
 | 🔐 三种登录方式 | 扫码 / 手机号验证码 / 邮箱密码，凭证只落本机后端；登录后歌单、收藏、每日推荐全部可用              |
@@ -331,12 +334,12 @@ QQ / 酷狗 / 酷我 / 咪咕曲目的播放地址不强依赖网易云，也不
 
 ## 🧪 UI 回归测试
 
-基于 Playwright 的真实交互回归（共 **523 项断言**）：
+基于 Playwright 的真实交互回归（共 **636 项断言**）：
 
 ```bash
 npm start                        # 或 ENABLE_NCM=0 node server/index.js
-node scripts/ui-check.js         # 65 项交互检查 + 截图
-node scripts/ui-smoke.js         # 73 项全量冒烟（封面加载/分页/设置/语言切换/缓存/预取…）
+node scripts/ui-check.js         # 104 项交互检查 + 截图
+node scripts/ui-smoke.js         # 74 项全量冒烟（封面加载/分页/设置/语言切换/缓存/预取…）
 node scripts/proxy-check.js      # 12 项代理机制单测
 node scripts/search-guide-check.js # 19 项搜索引导与多语言检查
 node scripts/platform-search-check.js --offline # 51 项聚合搜索/取链校验（归一化/合并/探测/SSRF）
@@ -350,10 +353,12 @@ node scripts/cloud-playlist-check.js # 47 项云端歌单编辑（NCM 写接口�
 node scripts/np-overlay-check.js # 26 项详情页隔离（不透明底色 + 层叠层级 + 淡入不露底 + 队列/迷你模式不回归）
 GUMAN_NP_URL=http://127.0.0.1:3000/ node scripts/np-overlay-check.js # 另加 7 项真实 Chromium 命中测试
 node scripts/signing-check.js    # 52 项签名配置（状态机 + entitlements + 证书不入库 + CI 注入 + 配置命名）
-node scripts/ci-gate-check.js    # 45 项发版门禁契约（needs 依赖 + 聚合清单 + secrets 注入）
-npm run check:syntax             # 65 个 JS 文件语法检查（跨平台，Node 实现）
-npm run check:all               # 发版门禁：聚合 12 个 node-only 回归脚本，任一失败即退出非零
-npx electron scripts/tray-check.js # 5 项托盘图标（ICO 空图回归 + 真实托盘坐标）
+node scripts/ci-gate-check.js    # 47 项发版门禁契约（needs 依赖 + 聚合清单 + secrets 注入 + README 版本同步）
+node scripts/tray-menu-check.js  # 14 项托盘菜单（图标表 + 播放态图标切换 + 菜单项与 IPC 通路 + 模板不串味）
+node scripts/hero-pages-check.js # 47 项歌手 / 专辑详情页契约（路由 + 数据归一 + 曲目表 + 空态 + 文案规范）
+npm run check:syntax             # 69 个 JS 文件语法检查（跨平台，Node 实现）
+npm run check:all               # 发版门禁：聚合 14 个 node-only 回归脚本，任一失败即退出非零
+npx electron scripts/tray-check.js # 15 项托盘图标（ICO 空图回归 + 真实托盘坐标 + 托盘菜单构建）
 npx electron scripts/cache-check.js # 7 项磁盘缓存（写入 → 统计 → 清理 → 幂等）
 node scripts/cache-e2e.js         # 7 项真机存储区验证（需图形界面，走完整 IPC）
 ```
@@ -374,7 +379,11 @@ node scripts/cache-e2e.js         # 7 项真机存储区验证（需图形界面
 - [x] **音源取链 URL 校验与自动兜底**：取链结果做内容探测，死链/过期链自动切下一音源，全失败转交原生 + 跨平台兜底；播放失败自动换源重试一次
 - [x] **默认音源出厂内置 + 洛雪列表定时探测**：首次启动自动导入六音 / LX官方 / Flower / Huibq / JuheApi 五个社区音源并启用，定时探测 lxmusic.ijinshan.com 音源列表页同步最新地址，设置页可手动立即更新
 - [x] **歌单双向编辑 + QQ 登录 UI**：客户端内新建 / 重命名 / 删除云端歌单，云端歌单加歌与移出歌曲，改动实时写回网易云账号；设置页粘贴 QQ Cookie 自动提取 `uin` / `qm_keyst`，保存即生效，不再需要手改 `platform-auth.json`
-- [x] **发版测试门禁**：tag 触发的 release 流水线自带 `test` job（语法检查 + 12 个 node-only 回归脚本），三平台构建与发布均 `needs: test`，测试不过绝不出包
+- [x] **全站 UI 改版**：统一的 hero 区块、卡片与骨架屏节奏，生产/播放队列/设置全部对齐同一套间距与层级，深色底不再有半透明糊底
+- [x] **托盘菜单重做**：自绘单色图标替代 emoji，播放/暂停随播放状态换图标，菜单项与播放器共用一条 IPC 通路，迷你模式与显示/隐藏分离
+- [x] **歌手 / 专辑详情页**：歌手页（头像 + 简介 + 热门歌曲 + 全部专辑）与专辑页（封面 + 发行信息 + 整轨列表），都可一键播放全部 / 加入队列
+- [x] **动态主题**：封面取色写入 `--pal-*`，侧栏光晕、播放条、歌词页背景与频谱联动，设置页可关闭
+- [x] **发版测试门禁**：tag 触发的 release 流水线自带 `test` job（语法检查 + 14 个 node-only 回归脚本），三平台构建与发布均 `needs: test`，测试不过绝不出包
 - [x] **代码签名 / 公证链路**：`electron-builder.config.js` 按凭据动态启用 Windows SHA256 + RFC3161 时间戳签名、macOS Developer ID + hardened runtime + 公证；未配置证书时自动降级为未签名构建，证书绝不入库
 
 已支持 ✅：应用内自动更新（`electron-updater` + GitHub Releases 源，发布新版本后启动即提示）

@@ -201,7 +201,9 @@ let browser = null;
   await page.waitForTimeout(500);
   check('我的页渲染', (await page.locator('.h-title').textContent()) === '我的');
   const mineTabs = await page.locator('.tab').count();
-  check('我的页六个标签', mineTabs === 6, `${mineTabs} 个`);
+  const mineKeys = await page.locator('.tab').evaluateAll((els) => els.map((e) => e.dataset.tab));
+  check('我的页标签齐全', mineTabs === mineKeys.length && ['fav', 'his', 'queue', 'down', 'sheet', 'cloud', 'pin'].every((k) => mineKeys.includes(k)),
+    `${mineTabs} 个: ${mineKeys.join('/')}`);
   await page.locator('.tab').nth(1).click();
   await page.waitForTimeout(400);
   check('历史标签有播放记录', (await page.locator('.track').count()) > 0, `${await page.locator('.track').count()} 首`);
@@ -244,7 +246,10 @@ let browser = null;
   const dailyRows = await page.locator('.section .track').count();
   check('推荐曲目行渲染', dailyRows > 0, `${dailyRows} 首`);
 
-  await page.locator('.section .track').first().click({ button: 'right' });
+  const firstRow = page.locator('.section .track').first();
+  await firstRow.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(700);
+  await firstRow.click({ button: 'right' });
   await page.waitForTimeout(350);
   const menuItems = await page.locator('.menu__item').count();
   check('曲目右键菜单', menuItems >= 4, `${menuItems} 项`);
@@ -258,7 +263,7 @@ let browser = null;
 
   await page.click('.nav__item[data-route="mine"]');
   await page.waitForTimeout(500);
-  await page.locator('.tab').nth(3).click();
+  await page.locator('.tab[data-tab="sheet"]').click();
   await page.waitForTimeout(600);
   check('我的歌单卡片', (await page.locator('.pl-card__name').first().textContent()) === '测试歌单');
   await page.locator('.pl-card').first().click();
@@ -532,7 +537,14 @@ let browser = null;
     && cfgBack.data.config.intervalMinutes === 720, JSON.stringify(cfgBack.data.config));
   await apiPost('/api/platform/health/config', { enabled: true, intervalMinutes: 30 });
 
-  check('离线时不给故障横幅（避免误报）', h0.online === false && !hs.alert, JSON.stringify(hs.alert || null));
+  // 横幅只在真实在线时给结论：离线宿主必须静默，在线宿主只报真实挂掉的平台，且必须带原因
+  if (h0.online === false) {
+    check('离线时不给故障横幅（避免误报）', !hs.alert, JSON.stringify(hs.alert || null));
+  } else {
+    check('在线时故障横幅只报真实挂掉的平台', !hs.alert
+      || (String(hs.alert.reason || '').length > 0 && hs.alert.count >= 1 && !!hs.alert.key),
+      JSON.stringify(hs.alert || null));
+  }
   const chk = await apiPost('/api/platform/health/check', { force: true });
   const checked = (chk.data && chk.data.platforms) || [];
   check('强制探测逐平台给出阶段原因', chk.code === 0 && checked.length === 6
@@ -542,7 +554,14 @@ let browser = null;
   check('离线探测把不可用的平台标为不可用', offlineDown.length > 0
     && offlineDown.every((p) => String(p.stages.search.error || '').length > 0),
     `${offlineDown.length} 个平台标红，原因如「${((offlineDown[0] || {}).stages.search || {}).error || ''}」`);
-  check('探测后仍然不弹横幅', !((chk.data || {}).alert));
+  const postAlert = (chk.data || {}).alert;
+  if (h0.online === false) {
+    check('探测后仍然不弹横幅', !postAlert, JSON.stringify(postAlert || null));
+  } else {
+    // 在线时探测结论要能落到横幅上：每个挂掉的平台都必须有可读原因
+    check('探测后横幅带可读原因', !postAlert || String(postAlert.reason || '').length > 0,
+      JSON.stringify(postAlert || null));
+  }
   const cfgClamp = await apiPost('/api/platform/health/config', { intervalMinutes: 99999 });
   check('非法探测间隔被夹到上限', cfgClamp.code === 0 && cfgClamp.data.intervalMinutes === 1440,
     String(cfgClamp.data && cfgClamp.data.intervalMinutes));
@@ -717,7 +736,12 @@ let browser = null;
   const panelDone = await page.evaluate(() => (document.querySelector('.dlpanel') || {}).textContent || '');
   check('界面下载按钮落到后端任务', /已保存到本地|下载完成/.test(panelDone.replace(/\s+/g, '')),
     panelDone.replace(/\s+/g, ' ').slice(0, 60));
-  const dlUiList = (await apiGet('/api/download')).data;
+  // 浮层先显示「已保存」，清单落盘可能晚一拍：轮询几次再断言，避免假红
+  let dlUiList = (await apiGet('/api/download')).data;
+  for (let i = 0; i < 10 && !(dlUiList.items || []).some((x) => (x.file || '').includes('夜曲')); i++) {
+    await page.waitForTimeout(400);
+    dlUiList = (await apiGet('/api/download')).data;
+  }
   check('界面下载的曲目登记进曲库清单', (dlUiList.items || []).some((x) => (x.file || '').includes('夜曲')),
     `${dlUiList.count} 首 / ${Math.round(dlUiList.bytes / 1048576)}MB`);
   await shot(page, '21-download-panel');

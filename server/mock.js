@@ -51,6 +51,60 @@ function rng(seed) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
+// 歌手 / 专辑详情页要求「曲目 → 歌手 / 专辑」能跳回去，因此这些 id 必须稳定。
+// 早先 ar[].id 用 rand() 现算，每首歌点进去都可能落到另一个「歌手」上，
+// 这里改成按名字表下标固定派生：名字 → id 永远一致。
+const ARTIST_ID_BASE = 3001;
+function artistIdOf(name) {
+  const i = ARTISTS.indexOf(name);
+  return ARTIST_ID_BASE + (i < 0 ? 0 : i);
+}
+function artistNameOf(id) {
+  const i = Number(id) - ARTIST_ID_BASE;
+  return ARTISTS[i] || ARTISTS[0];
+}
+
+// 每位歌手两张专辑，id 与「名字 → 下标」同样是确定性的。
+const ALBUM_TITLES = [
+  '夜航', '潮汐', '回声', '北方以北', '静默的海', '午夜电车',
+  '旧日烟火', '顺时针', '无人剧场', '光年外的信', '单向街', '雨天限定',
+  '逆流', '风的形状', '晚风收集者',
+];
+const ALBUM_ID_BASE = 5001;
+const ALBUMS = [];
+ARTISTS.forEach((name, i) => {
+  for (let k = 0; k < 2; k++) {
+    const idx = i * 2 + k;
+    ALBUMS.push({
+      id: ALBUM_ID_BASE + idx,
+      name: ALBUM_TITLES[idx % ALBUM_TITLES.length],
+      artist: name,
+      artistId: artistIdOf(name),
+      publishTime: Date.UTC(2019 + (idx % 6), idx % 12, 1 + (idx % 27)),
+      size: 8 + (idx % 4),
+    });
+  }
+});
+const albumById = (id) => ALBUMS.find((a) => a.id === Number(id)) || ALBUMS[0];
+const albumsOfArtist = (artistId) => ALBUMS.filter((a) => a.artistId === Number(artistId));
+
+// 专辑曲目：id = 专辑 id * 100 + 序号，与歌单曲目（playlistId*1000）不冲突
+function buildAlbumTracks(album) {
+  const rand = rng(album.id);
+  const out = [];
+  for (let i = 0; i < album.size; i++) {
+    out.push({
+      id: album.id * 100 + i + 1,
+      name: SONG_NAMES[Math.floor(rand() * SONG_NAMES.length)],
+      ar: [{ id: album.artistId, name: album.artist }],
+      al: { id: album.id, name: album.name, picUrl: '' },
+      dt: Math.floor(180000 + rand() * 140000),
+      fee: 0,
+    });
+  }
+  return out;
+}
+
 function buildTracks(playlistId, count) {
   const rand = rng(playlistId);
   const tracks = [];
@@ -59,20 +113,40 @@ function buildTracks(playlistId, count) {
     const name = SONG_NAMES[Math.floor(rand() * SONG_NAMES.length)] + (rand() > 0.6 ? ` (${i + 1})` : '');
     const arCount = rand() > 0.7 ? 2 : 1;
     const ar = [];
-    for (let a = 0; a < arCount; a++) ar.push({ id: 1000 + Math.floor(rand() * 999), name: ARTISTS[Math.floor(rand() * ARTISTS.length)] });
-    const alName = PLAYLISTS.find(p => p.id === playlistId)?.name?.slice(0, 8) || '精选集';
+    for (let a = 0; a < arCount; a++) {
+      const an = ARTISTS[Math.floor(rand() * ARTISTS.length)];
+      ar.push({ id: artistIdOf(an), name: an });
+    }
+    // 专辑跟着主歌手走：点曲目里的专辑名能落到真实存在的专辑详情
+    const own = albumsOfArtist(ar[0].id);
+    const al = own[rand() > 0.5 && own.length > 1 ? 1 : 0] || ALBUMS[0];
     const dt = Math.floor(180000 + rand() * 140000);
     tracks.push({
       id,
       name,
       ar,
-      al: { id: playlistId, name: alName, picUrl: '' },
+      al: { id: al.id, name: al.name, picUrl: '' },
       dt,
       // 仅 mock 使用；在线模式由网易云返回
       fee: 0,
     });
   }
   return tracks;
+}
+
+// 曲目 id 现在的来源有两种：歌单曲目（playlistId*1000 + n）与专辑曲目（albumId*100 + n）。
+// /song/detail 需要按 id 反查，这里统一兜住两条来源。
+function findTrack(id) {
+  const plId = Math.floor(id / 1000);
+  const p = PLAYLISTS.find(x => x.id === plId);
+  if (p) {
+    const t = buildTracks(p.id, 30).find(x => x.id === id);
+    if (t) return t;
+  }
+  const alId = Math.floor(id / 100);
+  const al = ALBUMS.find(x => x.id === alId);
+  if (al) return buildAlbumTracks(al).find(x => x.id === id) || null;
+  return buildTracks(PLAYLISTS[0].id, 30).find(x => x.id === id) || null;
 }
 
 function songUrl(id) {
@@ -168,9 +242,7 @@ const routes = {
     const ids = String(q.id).split(',').map(Number);
     const songs = [];
     for (const id of ids) {
-      const plId = Math.floor(id / 1000);
-      const p = PLAYLISTS.find(x => x.id === plId) || PLAYLISTS[0];
-      const t = buildTracks(p.id, 30).find(x => x.id === id);
+      const t = findTrack(id);
       if (t) songs.push(t);
     }
     return { songs };
@@ -254,6 +326,81 @@ const routes = {
 
   // 听歌记录回写：离线没有云端可写，只回成功让本地逻辑走通
   '/scrobble': async () => ({ code: 200, token: 0, failedShares: [] }),
+
+  // ---------- 歌手 / 专辑详情 ----------
+  // 结构对齐 NeteaseCloudMusicApi：/artists 回 artist + hotSongs，
+  // /album 回 album + songs，/artist/album 回 artist + hotAlbums。
+  '/artists': async (q) => {
+    const id = Number(q.id) || ARTIST_ID_BASE;
+    const name = artistNameOf(id);
+    const albums = albumsOfArtist(id);
+    const hotSongs = [];
+    for (const al of albums) hotSongs.push(...buildAlbumTracks(al));
+    // 再补几首歌单里的同名作品，让「热门歌曲」看起来像全站数据而不是单专辑
+    for (const p of PLAYLISTS) {
+      for (const t of buildTracks(p.id, 30)) {
+        if (hotSongs.length >= 30) break;
+        if (t.ar.some(a => a.id === id)) hotSongs.push(t);
+      }
+    }
+    return {
+      code: 200,
+      artist: {
+        id,
+        name,
+        picUrl: '',
+        img1v1Url: '',
+        briefDesc: `${name}，离线示例曲库中的艺人条目。`,
+        albumSize: albums.length,
+        musicSize: hotSongs.length,
+        fansCount: 1000 + id * 7,
+      },
+      hotSongs: hotSongs.slice(0, 50),
+    };
+  },
+
+  '/album': async (q) => {
+    const al = albumById(q.id);
+    const songs = buildAlbumTracks(al);
+    const artist = { id: al.artistId, name: al.artist, picUrl: '', img1v1Url: '' };
+    return {
+      code: 200,
+      album: {
+        id: al.id,
+        name: al.name,
+        picUrl: '',
+        description: `《${al.name}》—— ${al.artist} 的离线示例专辑，共 ${songs.length} 首。`,
+        publishTime: al.publishTime,
+        company: '孤男音乐 · 离线示例',
+        size: songs.length,
+        artist,
+        artists: [artist],
+      },
+      songs,
+    };
+  },
+
+  '/artist/album': async (q) => {
+    const id = Number(q.id) || ARTIST_ID_BASE;
+    const limit = parseInt(q.limit || '30', 10);
+    const offset = parseInt(q.offset || '0', 10);
+    const list = albumsOfArtist(id);
+    const hotAlbums = list.slice(offset, offset + limit).map(al => ({
+      id: al.id,
+      name: al.name,
+      picUrl: '',
+      publishTime: al.publishTime,
+      size: al.size,
+      artist: { id: al.artistId, name: al.artist },
+      artists: [{ id: al.artistId, name: al.artist }],
+    }));
+    return {
+      code: 200,
+      artist: { id, name: artistNameOf(id), picUrl: '', img1v1Url: '', albumSize: list.length },
+      hotAlbums,
+      more: offset + hotAlbums.length < list.length,
+    };
+  },
 };
 
 async function handle(pathname, query) {
@@ -262,4 +409,4 @@ async function handle(pathname, query) {
   return fn(query);
 }
 
-module.exports = { handle, songUrl, PLAYLISTS };
+module.exports = { handle, songUrl, PLAYLISTS, ARTISTS };

@@ -7,16 +7,19 @@
  *  - 电源阻止（播放防休眠）、任务栏进度条、窗口尺寸预设、下载落盘、桌面歌词窗口
  *  - 首启用户协议确认、主进程日志落盘（userData/logs）、自动更新（打包后）
  */
-const { app, BrowserWindow, Tray, Menu, nativeImage, globalShortcut, ipcMain, dialog, shell, screen, powerSaveBlocker, session } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, globalShortcut, ipcMain, dialog, shell, screen, powerSaveBlocker, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const iconMod = require('./assets/icon');
+const trayIcons = require('./assets/tray-icons');
+const trayMenu = require('./assets/tray-menu');
 const mainLog = require('./main-log');
 
 let mainWindow = null;
 let tray = null;
 let quitting = false;
 let miniMode = false;
+let playingState = false;   // 渲染层上报的播放状态，用于托盘菜单「播放/暂停」文案联动
 let normalBounds = null;
 let lyricWindow = null;      // 桌面歌词窗口
 let powerBlockerId = null;   // 电源阻止句柄
@@ -122,6 +125,68 @@ function trayIcon() {
   return pngIcon(process.platform === 'darwin' ? 22 : 32);
 }
 
+// ---- 托盘菜单图标 ----
+// 菜单项用自绘 16×16 单色 PNG 而不是 emoji/几何字符：
+//   · Windows 托盘菜单按系统 UI 字体渲染，emoji 会变彩色表情，精简字体下还会掉成豆腐块；
+//   · ▶ / ⏸ / ⏭ 各字体 advance width 不一致，右侧 accelerator 提示会左右抖动。
+// 图标按深浅色主题取反，且结果缓存 —— 托盘菜单每次状态变化都会整体重建，
+// 不缓存就会在切歌/播放暂停时反复做 PNG 编码。
+const trayIconCache = new Map();
+function trayMenuIcon(name) {
+  const dark = nativeTheme.shouldUseDarkColors;
+  const key = `${name}:${dark ? 'd' : 'l'}`;
+  const hit = trayIconCache.get(key);
+  if (hit) return hit;
+  let img = null;
+  try {
+    img = nativeImage.createFromBuffer(trayIcons.buildIconPng(name, {
+      size: 32,                                   // 16 DIP × 2 缩放手柄
+      color: dark ? '#f2efe9' : '#26241f',
+    }));
+    if (img.isEmpty()) img = null;
+  } catch (e) {
+    mainLog.warn(`[tray] 菜单图标 ${name} 生成失败:`, e && e.message);
+  }
+  trayIconCache.set(key, img);
+  return img;
+}
+
+// 当前曲目（渲染层 trackchange 上报），托盘菜单顶部展示
+let trayTrack = { name: '', artist: '' };
+
+// ---- 托盘菜单 ----
+// 结构：曲目行（不可点）→ 显隐 → 播放控制 → 迷你模式 → 退出。
+// 文案随实时状态变化，并用 accelerator 提示窗口内真实快捷键（与渲染层 bindKeys 一致）。
+function buildTrayMenu() {
+  const template = trayMenu.buildTrayTemplate(
+    { visible: !!(mainWindow && mainWindow.isVisible()), playing: playingState, mini: miniMode, track: trayTrack },
+    trayMenuIcon,
+    {
+      toggleWindow: toggleTrayWindow,
+      toggle: () => mainWindow?.webContents.send('player:control', 'toggle'),
+      next: () => mainWindow?.webContents.send('player:control', 'next'),
+      prev: () => mainWindow?.webContents.send('player:control', 'prev'),
+      toggleMini: () => { toggleMiniMode(); refreshTrayMenu(); },
+      quit: () => { quitting = true; app.quit(); },
+    },
+  );
+  return Menu.buildFromTemplate(template);
+}
+
+// 显示/隐藏主窗口（托盘单击与菜单项共用），切换后刷新菜单文案
+function toggleTrayWindow() {
+  if (!mainWindow) return;
+  if (mainWindow.isVisible()) mainWindow.hide();
+  else mainWindow.show();
+  refreshTrayMenu();
+}
+
+// 托盘存在时重建菜单（播放状态、窗口显隐、迷你模式变化后调用）
+function refreshTrayMenu() {
+  if (!tray || tray.isDestroyed()) return;
+  try { tray.setContextMenu(buildTrayMenu()); } catch (_) { /* 托盘已失效，忽略 */ }
+}
+
 function createTray() {
   const icon = trayIcon();
   if (!icon) {
@@ -134,20 +199,37 @@ function createTray() {
     mainLog.error('[tray] 创建失败:', e && e.message);
     return;
   }
-  const ctx = Menu.buildFromTemplate([
-    { label: '显示 / 隐藏', click: () => (mainWindow.isVisible() ? mainWindow.hide() : mainWindow.show()) },
-    { type: 'separator' },
-    { label: '⏯  播放 / 暂停', click: () => mainWindow?.webContents.send('player:control', 'toggle') },
-    { label: '⏭  下一首', click: () => mainWindow?.webContents.send('player:control', 'next') },
-    { label: '⏮  上一首', click: () => mainWindow?.webContents.send('player:control', 'prev') },
-    { type: 'separator' },
-    { label: '▣  迷你模式', click: () => toggleMiniMode() },
-    { type: 'separator' },
-    { label: '退出', click: () => { quitting = true; app.quit(); } },
-  ]);
   tray.setToolTip('孤男音乐');
-  tray.setContextMenu(ctx);
-  tray.on('click', () => (mainWindow.isVisible() ? mainWindow.hide() : mainWindow.show()));
+  tray.setContextMenu(buildTrayMenu());
+  tray.on('click', toggleTrayWindow);
+}
+
+// 渲染层上报播放状态：用于托盘菜单「播放/暂停」文案随状态联动
+ipcMain.on('player:state', (_e, playing) => {
+  const next = !!playing;
+  if (next === playingState) return;
+  playingState = next;
+  refreshTrayMenu();
+});
+
+// 渲染层切歌时上报曲名/艺人：托盘菜单顶部展示当前曲目
+ipcMain.on('player:track', (_e, payload) => {
+  const next = {
+    name: String((payload && payload.name) || ''),
+    artist: String((payload && payload.artist) || ''),
+  };
+  if (next.name === trayTrack.name && next.artist === trayTrack.artist) return;
+  trayTrack = next;
+  if (tray && !tray.isDestroyed()) {
+    tray.setToolTip(next.name ? `孤男音乐 · ${next.name}${next.artist ? ` — ${next.artist}` : ''}` : '孤男音乐');
+  }
+  refreshTrayMenu();
+});
+
+// 系统深浅色切换后菜单图标要取反，缓存作废
+function onThemeUpdated() {
+  trayIconCache.clear();
+  refreshTrayMenu();
 }
 
 function createWindow() {
@@ -308,6 +390,7 @@ function toggleMiniMode() {
   } catch (e) {
     console.log('[window] 迷你模式切换失败:', e.message);
   }
+  refreshTrayMenu();   // 迷你模式由渲染层（快捷键 M / 按钮）切换时，同步托盘勾选状态
   return miniMode;
 }
 ipcMain.on('open:external', (_e, url) => { if (typeof url === 'string') shell.openExternal(url); });
@@ -651,6 +734,7 @@ function registerShortcuts() {
 
 if (gotLock) {
   app.whenReady().then(async () => {
+    nativeTheme.on('updated', onThemeUpdated);   // 深浅色切换 → 托盘菜单图标取反重建
     if (!(await waitForServer())) {
       dialog.showErrorBox('孤男音乐启动失败', '本地服务未能启动，请到日志目录查看详情后重试。');
       app.quit();

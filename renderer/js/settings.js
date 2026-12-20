@@ -137,7 +137,7 @@ export class SettingsView {
       Object.entries(cards).forEach(([k, c]) => c.classList.toggle('is-active', k === sceneOf()));
     };
 
-    const grid = el('div', { class: 'fx-grid' });
+    const grid = el('div', { class: 'fx-grid reveal' });
     Object.entries(FX_SCENES).forEach(([key, s]) => {
       const card = el('button', { type: 'button', class: 'fx-card', 'data-fx': key }, [
         el('span', { class: 'fx-card__name', text: s.label }),
@@ -379,6 +379,11 @@ export class SettingsView {
     });
     themeRow.appendChild(themes);
     basic.appendChild(themeRow);
+    this.toggleRow(basic, {
+      key: 'dynamicTheme',
+      label: '动态主题 · 随封面变色',
+      desc: '正在播放时从封面提取主色，侧栏光晕、播放条与歌词页背景随之流动。每首歌都有自己的房间',
+    });
     this.segRow(basic, { key: 'windowSize', label: '窗口尺寸', options: WINDOW_SIZES });
     this.segRow(basic, { key: 'fontScale', label: '字体大小', options: FONT_SIZES });
     this.selectRow(basic, { key: 'lang', label: '语言', options: LANGS, desc: '切换后整个界面立即转换，可随时切回' });
@@ -575,11 +580,13 @@ export class SettingsView {
     /* ---------- 存储（磁盘缓存） ---------- */
     const storeSec = this.section('存储', '封面、字体与接口响应会缓存在本地，加快二次加载。清理只删缓存，不影响登录状态、歌单、下载与音源配置。');
     this.cacheVal = el('div', { class: 'settings__pathval', text: '统计中…' });
+    this.cacheBar = el('div', { class: 'cachebar' });
     this.cacheNote = el('div', { class: 'settings__item-desc', text: '正在读取缓存占用…' });
     const cacheRow = el('div', { class: 'settings__item' });
     cacheRow.appendChild(el('div', { class: 'settings__item-main' }, [
       el('span', { class: 'settings__item-label', text: '缓存占用' }),
       this.cacheNote,
+      this.cacheBar,
     ]));
     const cacheRefresh = el('button', { class: 'btn btn--small', onclick: () => this.refreshCache() }, [icon('refresh'), '刷新']);
     const cacheClear = el('button', { class: 'btn btn--small btn--primary', onclick: () => this.onClearCache() }, [icon('trash'), '立即清理']);
@@ -747,6 +754,7 @@ export class SettingsView {
       const s = await window.gm.cacheStats();
       this.cacheLimit = s.limitMB;
       if (this.cacheVal) this.cacheVal.textContent = fmtBytes(s.bytes);
+      this.renderCacheBar(s);
       let extra = '';
       try {
         const m = await api.cacheStats();
@@ -786,6 +794,29 @@ export class SettingsView {
       });
       this.cacheSeg.appendChild(b);
     });
+  }
+
+  // 借鉴 Coda StorageCapacityBar：已用/剩余分段进度条 + 图例圆点，缓存接近上限时转警示色
+  renderCacheBar(s) {
+    if (!this.cacheBar) return;
+    const limitMB = s.limitMB;
+    if (!limitMB) { this.cacheBar.innerHTML = ''; return; }
+    const used = Math.min(s.bytes, limitMB * 1048576);
+    const ratio = Math.max(0, Math.min(1, used / (limitMB * 1048576)));
+    const pct = Math.round(ratio * 100);
+    const warn = ratio >= 0.85;
+    const track = el('div', { class: 'cachebar__track' }, [
+      el('div', { class: 'cachebar__seg cachebar__seg-used', style: `width:${Math.max(2, ratio * 100)}%` }),
+      el('div', { class: 'cachebar__seg cachebar__seg-free' }),
+    ]);
+    const legend = el('div', { class: 'cachebar__legend' }, [
+      el('span', { class: 'cachebar__legend-item' }, [el('i', { class: 'cachebar__dot cachebar__dot--used' }), `已用 ${pct}%`]),
+      el('span', { class: 'cachebar__legend-item' }, [el('i', { class: 'cachebar__dot cachebar__dot--free' }), `剩余 ${100 - pct}%`]),
+    ]);
+    const note = el('div', { class: 'cachebar__note', text: `${fmtBytes(used)} / ${fmtBytes(limitMB * 1048576)}` });
+    this.cacheBar.innerHTML = '';
+    this.cacheBar.classList.toggle('is-warn', warn);
+    this.cacheBar.append(track, legend, note);
   }
 
   async onClearCache() {

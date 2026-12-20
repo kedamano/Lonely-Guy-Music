@@ -43,6 +43,7 @@
     <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M6.5 18h11a3.5 3.5 0 0 0 .4-7 5.5 5.5 0 0 0-10.6-1.2A4 4 0 0 0 6.5 18Z"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
     <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
     <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.1 1"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.1-1"/></symbol>
@@ -60,6 +61,9 @@
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></symbol>
     <symbol id="i-sheet" viewBox="0 0 24 24"><path d="M4 6h11M4 11h11M4 16h7"/><path d="M18 10v8M14 14h8"/></symbol>
     <symbol id="i-vip" viewBox="0 0 24 24"><path d="M3 8l4 3 5-6 5 6 4-3-2 11H5z"/><path d="M5 19h14"/></symbol>
+    <!-- 歌手 / 专辑详情页专用：唱片圆盘与麦克风 -->
+    <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M6 11.5a6 6 0 0 0 12 0"/><path d="M12 17.5V21M8.5 21h7"/></symbol>
   </svg>
 
   <!-- 自定义标题栏（无边框窗口） -->
@@ -121,11 +125,19 @@
     <section class="stage" id="stage" aria-hidden="true">
       <div class="stage__head">
         <h2>声场</h2>
-        <button class="iconbtn" id="stageClose" data-icon="close" aria-label="关闭声场"></button>
+        <div class="stage__head-actions">
+          <span class="stage__live" id="stageLive"><i></i><span id="stageLiveText">待机</span></span>
+          <button class="iconbtn" id="stageClose" data-icon="close" aria-label="关闭声场"></button>
+        </div>
       </div>
       <div class="stage__viz">
         <canvas id="viz"></canvas>
         <div class="stage__vizlabel">实时频谱 · LIVE</div>
+        <div class="stage__idle" id="stageIdle">
+          <span class="stage__idle-glyph" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          <strong id="stageIdleTitle">静候声场</strong>
+          <span id="stageIdleText">播放任意歌曲，频谱会在这里点亮</span>
+        </div>
       </div>
       <div class="stage__block">
         <div class="stage__title">图形均衡器 <span class="muted" id="eqPresetName">扁平</span></div>
@@ -141,6 +153,7 @@
           <button class="chip" data-min="45">45′</button>
           <button class="chip" data-min="60">60′</button>
         </div>
+        <div class="sleep-bar" id="sleepBar" hidden><i id="sleepBarFill"></i></div>
         <div class="muted" id="sleepStatus">播放结束淡出关闭</div>
       </div>
       <div class="stage__block">
@@ -167,6 +180,13 @@
         <button class="btn btn--small" id="queueClear">清空</button>
         <button class="iconbtn" id="queueClose" data-icon="close" aria-label="关闭队列"></button>
       </div>
+    </div>
+    <div class="queue-now" id="queueNow" hidden>
+      <div class="queue-now__meta">
+        <span class="queue-now__eq"><i></i><i></i><i></i></span>
+        <span class="queue-now__title" id="queueNowTitle"></span>
+      </div>
+      <div class="queue-now__bar"><div class="queue-now__fill" id="queueNowFill"></div></div>
     </div>
     <div class="queue-panel__body" id="queueList"></div>
   </aside>

@@ -24,6 +24,8 @@ const CHECKS = [
   ['np-overlay-check.js', []],
   ['signing-check.js', []],
   ['ci-gate-check.js', []],
+  ['tray-menu-check.js', []],
+  ['hero-pages-check.js', []],
 ];
 
 const env = { ...process.env };

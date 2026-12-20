@@ -3,6 +3,8 @@ export function createVisualizer(canvas, analyser) {
   const ctx = canvas.getContext('2d');
   let raf = 0, freq = null, timeData = null, running = false;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  // 平滑后的声场能量（0..1），供外部（如正在播放页背景）做「随旋律流动」的轻反馈
+  let smoothEnergy = 0;
 
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -32,6 +34,10 @@ export function createVisualizer(canvas, analyser) {
     energy = energy / freq.length / 255;
     const idle = energy < 0.008;
     const t = ts / 1000;
+    // 低频滤波 + 慢升快降包络：脉冲不突兀，停播后自然回落
+    smoothEnergy = idle
+      ? smoothEnergy * 0.9
+      : smoothEnergy * 0.78 + energy * 0.22;
 
     ctx.clearRect(0, 0, w, h);
     const cx = w / 2, cy = h / 2;
@@ -108,5 +114,7 @@ export function createVisualizer(canvas, analyser) {
       window.removeEventListener('resize', resize);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     },
+    /** 当前平滑声场能量（0..1） */
+    get energy() { return smoothEnergy; },
   };
 }

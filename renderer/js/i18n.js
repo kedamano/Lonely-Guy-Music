@@ -406,6 +406,27 @@ const ZH_TW = {
   '未配置时 QQ 曲目会自动走跨源兜底（找酷狗同曲）；配置后才尝试 QQ 原生音质。凭证不会发送到界面层以外的任何地方。':
     '未設定時 QQ 曲目會自動走跨源兜底（找酷狗同曲）；設定後才嘗試 QQ 原生音質。憑證不會傳送到介面層以外的任何地方。',
   '请粘贴整段 Cookie，或分别填写 uin 与 qm_keyst': '請貼上整段 Cookie，或分別填寫 uin 與 qm_keyst',
+  '动态主题 · 随封面变色': '動態主題 · 隨封面變色',
+  '正在播放时从封面提取主色，侧栏光晕、播放条与歌词页背景随之流动。每首歌都有自己的房间':
+    '播放時從封面擷取主色，側欄光暈、播放條與歌詞頁背景隨之流動。每首歌都有自己的房間',
+  默认音源: '預設音源', 定时探测并同步: '定時探測並同步',
+  '关闭后只在手动更新时探测；自动导入失败时不影响播放': '關閉後只在手動更新時探測；自動匯入失敗不影響播放',
+  '出厂内置的社区音源（六音 / LX官方 / Flower / Huibq / JuheApi）。开启后会定时探测洛雪音源列表页，自动同步最新地址，无需手动导入；也能在「自定义源管理」里手动增删。':
+    '出廠內建的社群音源（六音 / LX官方 / Flower / Huibq / JuheApi）。開啟後會定時探測洛雪音源清單頁，自動同步最新位址，無需手動匯入；也能在「自訂源管理」裡手動增刪。',
+  立即更新音源列表: '立即更新音源清單',
+  'QQ 音乐整段 Cookie': 'QQ 音樂整段 Cookie',
+  '默认音源状态读取失败（不影响播放）': '預設音源狀態讀取失敗（不影響播放）',
+  '还没有探测结果，可点下方「立即更新音源列表」。': '還沒有探測結果，可點下方「立即更新音源清單」。',
+  正在探测洛雪音源列表页: '正在探測洛雪音源清單頁', 音源列表已是最新: '音源清單已是最新',
+  地址已更新: '位址已更新', 未导入: '未匯入', 已是最新: '已是最新',
+  // 歌手 / 专辑详情
+  歌手主页: '歌手主頁', 热门歌曲: '熱門歌曲', 同歌手专辑: '同歌手專輯', 全部专辑: '全部專輯',
+  专辑: '專輯',
+  未知歌手: '未知歌手', 未命名专辑: '未命名專輯', 曲目: '曲目',
+  '这位歌手还没有可播放的作品': '這位歌手還沒有可播放的作品',
+  '换一位歌手或去音乐馆逛逛。': '換一位歌手或去音樂館逛逛。',
+  '这张专辑没有可播放的曲目': '這張專輯沒有可播放的曲目',
+  歌手信息加载失败: '歌手資訊載入失敗', 专辑加载失败: '專輯載入失敗',
 };
 
 const EN = {
@@ -835,6 +856,28 @@ const EN = {
     'Without credentials, QQ tracks fall back to the same song on Kugou. Once configured, native QQ quality is attempted. Credentials never leave this machine.',
   '请粘贴整段 Cookie，或分别填写 uin 与 qm_keyst':
     'Paste the whole cookie, or fill in uin and qm_keyst separately',
+  '动态主题 · 随封面变色': 'Dynamic theme · Cover tint',
+  '正在播放时从封面提取主色，侧栏光晕、播放条与歌词页背景随之流动。每首歌都有自己的房间':
+    'Pull the dominant color from the cover while playing — the sidebar glow, player bar and lyric backdrop drift with it. Every song gets its own room.',
+  默认音源: 'Default Sources', 定时探测并同步: 'Probe & sync on schedule',
+  '关闭后只在手动更新时探测；自动导入失败时不影响播放':
+    'Off means probing only on manual refresh; failed auto-import never blocks playback',
+  '出厂内置的社区音源（六音 / LX官方 / Flower / Huibq / JuheApi）。开启后会定时探测洛雪音源列表页，自动同步最新地址，无需手动导入；也能在「自定义源管理」里手动增删。':
+    'Built-in community sources (LiuYin / LX / Flower / Huibq / JuheApi). When on, the app probes the LX source list on a schedule and syncs the newest addresses automatically — no manual import needed. You can still add or remove sources under Custom Sources.',
+  立即更新音源列表: 'Refresh source list now',
+  'QQ 音乐整段 Cookie': 'QQ Music cookie string',
+  '默认音源状态读取失败（不影响播放）': 'Could not read default source state (playback unaffected)',
+  '还没有探测结果，可点下方「立即更新音源列表」。': 'No probe result yet — hit “Refresh source list now” below.',
+  正在探测洛雪音源列表页: 'Probing the LX source list', 音源列表已是最新: 'Source list is up to date',
+  地址已更新: 'Address updated', 未导入: 'Not imported', 已是最新: 'Up to date',
+  // 歌手 / 专辑详情
+  歌手主页: 'Artist', 热门歌曲: 'Top Songs', 同歌手专辑: 'More by this artist', 全部专辑: 'All albums',
+  专辑: 'Albums',
+  未知歌手: 'Unknown artist', 未命名专辑: 'Untitled album', 曲目: 'Tracks',
+  '这位歌手还没有可播放的作品': 'This artist has no playable tracks yet',
+  '换一位歌手或去音乐馆逛逛。': 'Try another artist, or browse the library.',
+  '这张专辑没有可播放的曲目': 'This album has no playable tracks',
+  歌手信息加载失败: 'Failed to load artist info', 专辑加载失败: 'Failed to load album',
 };
 
 const DICTS = { 'zh-TW': ZH_TW, en: EN };

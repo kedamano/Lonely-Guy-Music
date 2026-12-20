@@ -44,6 +44,8 @@ const NODE_ONLY = [
   'source-search-check.js', 'lx-url-validate-check.js', 'sound-sources-check.js',
   'version-check.js', 'platform-auth-check.js', 'cloud-playlist-check.js',
   'np-overlay-check.js', 'signing-check.js', 'ci-gate-check.js',
+  'tray-menu-check.js',
+  'hero-pages-check.js',
 ];
 
 console.log('— release.yml 门禁结构 —');

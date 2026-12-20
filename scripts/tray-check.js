@@ -58,6 +58,26 @@ app.whenReady().then(async () => {
       `createFromBuffer(PNG ${size}px) 可用`, `${s.width}x${s.height}`);
   }
 
+  // 2b) 托盘菜单图标（自绘 16×16 字形）必须能解码，且真的有墨迹
+  //     —— 空图会让菜单项缩进塌陷，全透明图则等于图标消失，两者都不会报错
+  const trayIcons = require('../assets/tray-icons');
+  for (const name of trayIcons.NAMES) {
+    const png = trayIcons.buildIconPng(name, { size: 32, color: '#f2efe9' });
+    const img = nativeImage.createFromBuffer(png);
+    const s = img.getSize();
+    const { data } = trayIcons.renderRgba(name, { size: 32, color: '#f2efe9' });
+    let ink = 0;
+    for (let i = 3; i < data.length; i += 4) ink += data[i];
+    const ratio = ink / 255 / (32 * 32);
+    check(!img.isEmpty() && s.width === 32 && s.height === 32 && ratio > 0.05 && ratio < 0.6,
+      `托盘菜单图标 ${name} 可解码且覆盖率合理`, `${s.width}x${s.height} ink=${(ratio * 100).toFixed(1)}%`);
+  }
+
+  // 2c) 图标宽度一致：不同字形必须同尺寸，否则菜单项文字会左右错位
+  const widths = new Set(trayIcons.NAMES.map((n) => nativeImage.createFromBuffer(
+    trayIcons.buildIconPng(n, { size: 32 })).getSize().width));
+  check(widths.size === 1 && widths.has(32), '全部托盘菜单图标同宽（菜单文字对齐）', `widths=${[...widths].join('/')}`);
+
   // 3) 真实 Tray 能拿到托盘位置
   const icon = nativeImage.createFromBuffer(iconMod.buildPng(process.platform === 'darwin' ? 22 : 32));
   let t = null;

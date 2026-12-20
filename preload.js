@@ -71,6 +71,10 @@ contextBridge.exposeInMainWorld('gm', {
   onControl: (cb) => {
     ipcRenderer.on('player:control', (_e, action) => cb(action));
   },
+  // 渲染层向主进程上报播放状态，用于托盘菜单文案联动
+  reportPlaying: (playing) => ipcRenderer.send('player:state', playing),
+  // 渲染层切歌时上报曲目，用于托盘菜单顶部「当前曲目」与托盘悬浮提示
+  reportTrack: (name, artist) => ipcRenderer.send('player:track', { name, artist }),
   // 桌面歌词点击跳转
   onSeek: (cb) => {
     ipcRenderer.on('player:seek', (_e, time) => cb(time));

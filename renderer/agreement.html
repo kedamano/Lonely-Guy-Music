@@ -8,11 +8,16 @@
   :root {
     --bg: #0e0d0b;
     --panel: #16140f;
+    --surface: rgba(255, 255, 255, 0.032);
     --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.16);
     --text: #f2ede4;
     --muted: #a39a8b;
     --faint: #6f685c;
     --accent: #ff6a2c;
+    --accent-soft: rgba(255, 106, 44, 0.14);
+    --accent-line: rgba(255, 106, 44, 0.42);
+    --ease: cubic-bezier(.22, .61, .36, 1);
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -25,6 +30,15 @@
     display: flex;
     flex-direction: column;
     user-select: none;
+    position: relative;
+    overflow: hidden;
+  }
+  /* 一层极轻的主题光晕，让启动第一屏和主界面共用同一套「暗场 + 琥珀信号」语汇 */
+  body::before {
+    content: "";
+    position: absolute; inset: -20% -10% auto -10%; height: 70%;
+    background: radial-gradient(60% 100% at 22% 0%, var(--accent-soft), transparent 70%);
+    pointer-events: none;
   }
   .head {
     padding: 26px 28px 18px;
@@ -32,6 +46,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
+    position: relative;
   }
   .logo {
     width: 34px; height: 34px; border-radius: 10px;
@@ -39,12 +54,42 @@
                 radial-gradient(circle at 50% 50%, transparent 0 32%, var(--accent) 33% 47%, transparent 48%);
     background-color: #1c1913;
     flex: none;
+    box-shadow: 0 0 0 1px var(--border), 0 0 22px -6px var(--accent-line);
   }
   .head h1 { font-size: 17px; font-weight: 700; letter-spacing: 0.02em; }
-  .head p { font-size: 11px; color: var(--faint); letter-spacing: 0.14em; font-family: ui-monospace, monospace; margin-top: 1px; }
-  .body { flex: 1; overflow-y: auto; padding: 20px 28px; user-select: text; }
-  .body h2 { font-size: 13px; color: var(--accent); margin: 16px 0 6px; letter-spacing: 0.04em; }
-  .body h2:first-child { margin-top: 0; }
+  .head p {
+    font-size: 10px; color: var(--faint); letter-spacing: 0.2em;
+    font-family: ui-monospace, 'IBM Plex Mono', monospace; margin-top: 2px; text-transform: uppercase;
+  }
+  .head .ver {
+    margin-left: auto; font-family: ui-monospace, 'IBM Plex Mono', monospace;
+    font-size: 10px; color: var(--faint); letter-spacing: .1em;
+    border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px;
+  }
+  .body { flex: 1; overflow-y: auto; padding: 22px 28px 26px; user-select: text; position: relative; }
+  .note {
+    display: flex; gap: 10px; align-items: flex-start;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 14px; margin-bottom: 18px;
+  }
+  .note svg { width: 15px; height: 15px; flex: none; margin-top: 3px; color: var(--accent); }
+  .note p { font-size: 12px; color: var(--muted); }
+  .body h2 {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; color: var(--text); margin: 0 0 5px;
+    letter-spacing: 0.02em; font-weight: 600;
+  }
+  .body h2 > i {
+    font-style: normal; font-family: ui-monospace, 'IBM Plex Mono', monospace;
+    font-size: 10px; color: var(--accent); border: 1px solid var(--accent-line);
+    background: var(--accent-soft); border-radius: 6px; padding: 0 6px; line-height: 17px;
+  }
+  .body section {
+    padding: 13px 15px; border-radius: 12px; border: 1px solid transparent;
+    transition: background .18s var(--ease), border-color .18s var(--ease);
+  }
+  .body section + section { margin-top: 4px; }
+  .body section:hover { background: var(--surface); border-color: var(--border); }
   .body p { color: var(--muted); font-size: 12.5px; }
   .body b { color: var(--text); font-weight: 600; }
   .foot {
@@ -53,6 +98,13 @@
     display: flex;
     gap: 12px;
     justify-content: flex-end;
+    align-items: center;
+    background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.22));
+    position: relative;
+  }
+  .foot .hint {
+    margin-right: auto; font-size: 11px; color: var(--faint);
+    font-family: ui-monospace, 'IBM Plex Mono', monospace; letter-spacing: .04em;
   }
   button {
     font-family: inherit;
@@ -61,16 +113,22 @@
     padding: 9px 22px;
     border-radius: 10px;
     cursor: pointer;
-    transition: transform 0.12s ease, opacity 0.12s ease;
+    transition: transform .12s var(--ease), border-color .18s var(--ease), color .18s var(--ease), box-shadow .18s var(--ease), background .18s var(--ease);
     border: 1px solid var(--border);
     background: transparent;
     color: var(--muted);
   }
-  button:hover { opacity: 0.85; }
+  button:hover { border-color: var(--border-strong); color: var(--text); }
   button:active { transform: translateY(1px); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #140a03; }
+  button:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+  button.primary {
+    background: var(--accent); border-color: var(--accent); color: #140a03;
+    box-shadow: 0 6px 18px -8px var(--accent-line);
+  }
+  button.primary:hover { color: #140a03; filter: brightness(1.06); box-shadow: 0 8px 22px -8px var(--accent-line); }
   ::-webkit-scrollbar { width: 8px; }
   ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.22); }
 </style>
 </head>
 <body>
@@ -80,18 +138,32 @@
       <h1>使用声明与免责条款</h1>
       <p>MIDNIGHT SOUNDSTAGE</p>
     </div>
+    <span class="ver">README</span>
   </div>
   <div class="body">
-    <h2>一、曲库来源</h2>
-    <p>本应用的在线曲库、封面、歌词与音频地址均来自<b>第三方音乐平台的公开接口及你自行添加的自定义音源</b>，并非官方授权数据。接口的可用性、完整性与时效性由第三方决定，可能随时变更或失效。</p>
-    <h2>二、使用范围</h2>
-    <p>本应用仅供<b>个人学习、研究与个人娱乐使用</b>。请勿将获取的内容用于任何商业用途或公开传播。请在下载后 24 小时内删除，并支持正版音乐。</p>
-    <h2>三、隐私与数据</h2>
-    <p>你的<b>登录凭证仅保存在本机</b>（用户数据目录下的凭证文件），不会上传至任何服务器。应用的所有网络请求仅通往第三方音乐平台及你主动配置的音源/代理地址。日志文件同样只保存在本机。</p>
-    <h2>四、免责条款</h2>
-    <p>因第三方接口变动、音源失效、网络环境或使用本应用产生的任何直接或间接损失，开发者不承担任何责任。继续使用即表示你已阅读并理解以上条款，<b>风险自担</b>。</p>
+    <div class="note">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>
+      <p>首次启动请阅读以下四条说明。它们决定了这个应用<b>能做什么、不该做什么</b>，读完再点同意。</p>
+    </div>
+    <section>
+      <h2><i>01</i>曲库来源</h2>
+      <p>本应用的在线曲库、封面、歌词与音频地址均来自<b>第三方音乐平台的公开接口及你自行添加的自定义音源</b>，并非官方授权数据。接口的可用性、完整性与时效性由第三方决定，可能随时变更或失效。</p>
+    </section>
+    <section>
+      <h2><i>02</i>使用范围</h2>
+      <p>本应用仅供<b>个人学习、研究与个人娱乐使用</b>。请勿将获取的内容用于任何商业用途或公开传播。请在下载后 24 小时内删除，并支持正版音乐。</p>
+    </section>
+    <section>
+      <h2><i>03</i>隐私与数据</h2>
+      <p>你的<b>登录凭证仅保存在本机</b>（用户数据目录下的凭证文件），不会上传至任何服务器。应用的所有网络请求仅通往第三方音乐平台及你主动配置的音源/代理地址。日志文件同样只保存在本机。</p>
+    </section>
+    <section>
+      <h2><i>04</i>免责条款</h2>
+      <p>因第三方接口变动、音源失效、网络环境或使用本应用产生的任何直接或间接损失，开发者不承担任何责任。继续使用即表示你已阅读并理解以上条款，<b>风险自担</b>。</p>
+    </section>
   </div>
   <div class="foot">
+    <span class="hint">ESC 不响应 · 需明确选择</span>
     <button id="decline">不同意并退出</button>
     <button id="accept" class="primary">同意并继续</button>
   </div>
