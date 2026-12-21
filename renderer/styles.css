@@ -1362,8 +1362,50 @@ body.no-srctag .track__src { display: none; }
   font-size: 9.5px; color: var(--faint); border: 1px dashed var(--border-strong);
   border-radius: 4px; padding: 0 4px; margin-left: 6px; vertical-align: 1px; white-space: nowrap;
 }
+.track__decrypt {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 9.5px; font-family: var(--font-mono); font-weight: 600; color: #4cc6a8;
+  border: 1px solid color-mix(in srgb, #4cc6a8 40%, transparent); border-radius: 4px;
+  padding: 0 4px 0 3px; margin-left: 6px; vertical-align: 1px; white-space: nowrap;
+}
+.track__decrypt .ico { width: 10px; height: 10px; }
+.track__decrypt b { font-weight: 700; letter-spacing: .2px; }
 
 /* ---------- 歌词增强（播放详情页设置） ---------- */
+
+/* ---------- 加密音频能力面板 ---------- */
+.decrypt-panel {
+  margin: 0 0 22px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--card-bg) 60%, transparent);
+  backdrop-filter: blur(8px);
+}
+.decrypt-panel__head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+.decrypt-panel__title {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13px; font-weight: 700; color: #4cc6a8;
+}
+.decrypt-panel__title .ico { width: 15px; height: 15px; }
+.decrypt-panel__sub { font-size: 11.5px; color: var(--faint); }
+.decrypt-panel__body { display: flex; flex-direction: column; gap: 12px; }
+.decrypt-panel__loading, .decrypt-panel__empty { font-size: 12px; color: var(--faint); }
+.decrypt-panel__stats { display: flex; gap: 22px; }
+.decrypt-stat { display: inline-flex; align-items: baseline; gap: 4px; }
+.decrypt-stat b { font-size: 16px; font-weight: 700; color: var(--text); font-family: var(--font-mono); }
+.decrypt-stat em { font-size: 11px; color: var(--faint); font-style: normal; }
+.decrypt-stat--max b { color: #8a9bb8; }
+.decrypt-panel__formats { display: flex; flex-direction: column; gap: 6px; }
+.decrypt-panel__label { font-size: 11.5px; color: var(--muted); }
+.decrypt-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.decrypt-chip {
+  font-size: 10px; font-family: var(--font-mono); color: #4cc6a8;
+  border: 1px solid color-mix(in srgb, #4cc6a8 35%, transparent);
+  border-radius: 5px; padding: 2px 6px; background: color-mix(in srgb, #4cc6a8 8%, transparent);
+}
+.decrypt-panel__actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+
 /* 歌词对齐 */
 .np__lyrics[data-align="left"] .lyric-line { margin-right: auto; }
 .np__lyrics[data-align="center"] .lyric-line { margin-left: auto; margin-right: auto; text-align: center; }
@@ -1957,6 +1999,11 @@ html[data-anim="off"] .np__bg::after {
 .lyric-line.is-active .lyric-line__trans { color: var(--muted); opacity: 1; }
 .np__lyrics[data-align="center"] .lyric-line__trans,
 .np__lyrics[data-align="right"] .lyric-line__trans { text-align: inherit; }
+/* 日语罗马音注音：比译文更小更淡，用强调色区分「读音」语义 */
+.lyric-line__roman { font-size: .66em; font-weight: 600; color: var(--accent); opacity: .62; margin-top: 2px; letter-spacing: .3px; font-style: italic; }
+.lyric-line.is-active .lyric-line__roman { opacity: .9; }
+.np__lyrics[data-align="center"] .lyric-line__roman,
+.np__lyrics[data-align="right"] .lyric-line__roman { text-align: inherit; }
 .lyric-trans-ask {
   display: block; margin: 22px auto 8px; padding: 9px 18px;
   border: 1px solid var(--border-strong); border-radius: 999px;

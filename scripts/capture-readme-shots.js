@@ -123,7 +123,7 @@ async function ensureActiveLyric(page) {
   });
   await page.evaluate(() => {
     window.gm = Object.assign(window.gm || {}, {
-      appVersion: '1.8.0',
+      appVersion: '1.9.0',
       platform: 'win32',
       electronVersion: '44.8.0',
       devMode: false,

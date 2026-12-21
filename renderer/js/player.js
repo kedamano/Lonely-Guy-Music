@@ -1,6 +1,7 @@
 // 播放引擎：Web Audio 队列播放、图形均衡器、实时分析、睡眠淡出、队列管理
 import { api } from './api.js';
 import { attachTranslation, parseLyricAuto } from './lyrics.js';
+import { attachRomanization } from './lyrics-roman.js';
 import { store, EQ_FREQS } from './store.js';
 import { trackKey } from './ui.js';
 import { accountState } from './account.js';
@@ -470,9 +471,10 @@ export class Player {
       try {
         const r = await fetch(track.lyricUrl).then((x) => (x.ok ? x.json() : null));
         if (token !== this._token) return;
-        const parsed = parseLyricAuto(r && r.data && r.data.lyric);
+        const parsed = await parseLyricAuto(r && r.data && r.data.lyric);
         lines = parsed.lines;
         this.lyricFormat = parsed.format;
+        attachRomanization(lines);
       } catch (_) { lines = []; }
       this.lyricLines = lines;
       this.emit('lyric', lines);
@@ -483,8 +485,9 @@ export class Player {
       try {
         const xml = await api.ttmlLyric(track.id);
         if (token !== this._token) return;
-        const parsed = parseLyricAuto(xml);
+        const parsed = await parseLyricAuto(xml);
         if (parsed.lines.length) {
+          attachRomanization(parsed.lines);
           this.lyricLines = parsed.lines;
           this.lyricFormat = 'ttml';
           this.emit('lyric', parsed.lines);
@@ -501,17 +504,36 @@ export class Player {
           if (await api.hasEnabledSources()) {
             const r = await api.sourceLyric(platform, track.musicInfo);
             if (token !== this._token) return;
-            const raw = r && (typeof r.lyric === 'string' ? r.lyric : r.lyric && r.lyric.lyric);
-            const parsed = parseLyricAuto(raw);
+            const lr = r && r.lyric;
+            const raw = typeof lr === 'string' ? lr : lr && lr.lyric;
+            const parsed = await parseLyricAuto(raw);
             lines = parsed.lines;
             this.lyricFormat = parsed.format;
+            attachRomanization(lines);
+            // 音源脚本常把官方译文放在同一次返回里（顶层 tlyric 或 lyric.tlyric），
+            // 有就顺带对齐；音源没给时仍由用户点「翻译这首歌」走 AI 兜底。
+            const sourceTrans = (lr && typeof lr === 'object' && lr.tlyric)
+              || (r && r.tlyric)
+              || '';
+            if (attachTranslation(lines, sourceTrans).some((l) => l.trans)) {
+              this.lyricTransFrom = 'source';
+            }
           }
         } else {
           const r = await api.lyric(track.id);
           if (token !== this._token) return;
-          const parsed = parseLyricAuto(r.lrc && r.lrc.lyric);
+          // 优先平台逐字歌词：yrc（高精度）→ klyric（KRC 形状）→ 普通 lrc
+          const wordLyric = (r.yrc && r.yrc.lyric)
+            || (r.klyric && r.klyric.lyric)
+            || (r.lrc && r.lrc.lyric);
+          const parsed = await parseLyricAuto(wordLyric);
           lines = parsed.lines;
           this.lyricFormat = parsed.format;
+          // 平台自带罗马音（日语歌常见）优先按时间轴对齐；缺行再用本地假名转写兜底
+          const platformRoman = r.romalrc && r.romalrc.lyric;
+          if (!platformRoman || !attachTranslation(lines, platformRoman, 'roman').some((l) => l.roman)) {
+            attachRomanization(lines);
+          }
           if (attachTranslation(lines, r.tlyric && r.tlyric.lyric).some((l) => l.trans)) {
             this.lyricTransFrom = 'cloud';
           }

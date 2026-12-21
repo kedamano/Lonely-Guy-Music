@@ -554,6 +554,7 @@ export class SettingsView {
     /* ---------- 歌词翻译 ---------- */
     const transSec = this.section('歌词翻译', '优先使用网易云自带的官方译文；没有译文时，点歌词页的「翻译这首歌」才会调用你配置的模型，不会自动发起外部请求。');
     this.selectRow(transSec, { key: 'lyricLang', label: '歌词显示', options: LYRIC_LANGS, desc: '译文按界面语言生成：简体/繁体界面译成中文，英文界面译成英文' });
+    this.toggleRow(transSec, { key: 'lyricRoman', label: '日语歌词罗马音注音', desc: '含假名的歌词行下方标注罗马字读音，方便跟唱' });
     const trRow = el('div', { class: 'settings__addrow settings__keyrow' });
     this.trBaseInput = el('input', { class: 'settings__input', type: 'text', spellcheck: 'false', placeholder: 'https://api.openai.com/v1', 'aria-label': '翻译服务地址' });
     this.trKeyInput = el('input', { class: 'settings__input', type: 'password', spellcheck: 'false', placeholder: 'API Key', 'aria-label': '翻译服务密钥' });

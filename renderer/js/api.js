@@ -231,6 +231,10 @@ export const api = {
   libRemove: (id) => post('/library/remove', { id }),
   libMeta: (payload) => post('/library/meta', payload),
 
+  // 加密音频能力概况：支持哪些加密格式、单文件上限、解密缓存统计
+  decryptInfo: () => dataOf(request('/decrypt')),
+  decryptClear: () => post('/decrypt/clear', {}, 20000),
+
   // 托管下载：落盘、进度、附属文件都在后端，渲染层只发曲目信息和候选地址
   downloadList: () => dataOf(request('/download')),
   downloadStart: (payload) => post('/download', payload, 20000),

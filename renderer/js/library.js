@@ -4,7 +4,8 @@
 // 纯浏览器：拿不到绝对路径，只能退回 objectURL 会话级曲库，功能不阻塞开发调试。
 import { api } from './api.js';
 
-const AUDIO_RE = /\.(mp3|flac|wav|ogg|oga|m4a|m4b|aac|opus|ape|wma|aiff?|dsf)$/i;
+// 末尾这组是加密格式：导入时由后端解密落盘，前端只负责把路径递过去
+const AUDIO_RE = /\.(mp3|flac|wav|ogg|oga|m4a|m4b|aac|opus|ape|wma|aiff?|dsf|dff|ncm|qmc0|qmc2|qmc3|qmc4|qmc6|qmc8|qmcflac|qmcogg|qmc|mflac0?|mgg0?|mgg1|mggl|kwm|tm2|tm6|bkcmp3|bkcm4a|bkcflac|bkcwav|bkcape|bkcogg|bkcwma)$/i;
 
 let items = [];
 let loaded = false;
@@ -25,6 +26,10 @@ function light(t) {
     downloaded: !!t.downloaded,
     bitRate: t.bitRate || 0,
     lyricUrl: t.downloaded && t.hasLyric ? `/api/download/lyric?id=${encodeURIComponent(t.id)}` : '',
+    // 解密导入的曲目：列表里给一个「解密」标签，原格式只用于展示
+    decrypted: !!t.decrypted,
+    format: t.format || '',
+    originName: t.originName || '',
   };
 }
 

@@ -174,16 +174,28 @@ function buildLyric(id) {
   let t = 4;
   const lrc = [];
   const tlyric = [];
+  const timed = [];
   picks.forEach((pair, i) => {
     const mm = String(Math.floor(t / 60)).padStart(2, '0');
     const ss = String(Math.floor(t % 60)).padStart(2, '0');
     const stamp = `[${mm}:${ss}.00]`;
+    timed.push({ start: t, text: pair[0] });
     t += 4 + Math.floor(rand() * 3);
     lrc.push(stamp + pair[0]);
     if (i % 4 !== 2) tlyric.push(stamp + pair[1]);
   });
+  // 逐字歌词（yrc 形状）：离线也演示卡拉OK高亮。网易云 yrc 的词时间是绝对毫秒，
+  // 按字数均分整行时长即可，末字多占一拍避免在高亮结束前闪烁。
+  const yrc = timed.map((ln, i) => {
+    const next = timed[i + 1];
+    const durMs = ((next ? next.start : ln.start + 5) - ln.start) * 1000;
+    const chars = Array.from(ln.text);
+    const step = Math.max(80, Math.floor(durMs / Math.max(1, chars.length)));
+    const parts = chars.map((ch, j) => `(${ln.start * 1000 + j * step},${step},0)${ch}`);
+    return `[${ln.start * 1000},${durMs}]${parts.join('')}`;
+  }).join('\n');
   const head = `[ti:示例歌曲 ${id}]\n[ar:孤男音乐]\n[al:离线示例]\n`;
-  return { lrc: head + lrc.join('\n'), tlyric: tlyric.join('\n') };
+  return { lrc: head + lrc.join('\n'), tlyric: tlyric.join('\n'), yrc };
 }
 
 function playlistToList(p) {
@@ -282,7 +294,12 @@ const routes = {
     const l = buildLyric(id);
     // 三分之一的示例歌曲没有译文，用来验证「翻译这首歌」的兜底入口
     const t = id % 3 === 0 ? '' : l.tlyric;
-    return { lrc: { version: 0, lyric: l.lrc }, tlyric: { version: 0, lyric: t }, code: 200 };
+    return {
+      lrc: { version: 0, lyric: l.lrc },
+      tlyric: { version: 0, lyric: t },
+      yrc: { version: 1, lyric: l.yrc },
+      code: 200,
+    };
   },
 
   // 每日推荐（离线用示例曲库凑一份，保证首屏在断网时也不空）

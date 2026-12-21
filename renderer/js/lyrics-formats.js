@@ -65,15 +65,24 @@ export function parseWordLines(text, { wrap = 'angle', absolute = false } = {}) 
     rest = rest.replace(/\[\d+,\d+\]/g, '');
 
     const wordRe = new RegExp(WORD_RES[wrap].source, 'g');
-    const words = [];
+    const rawWords = [];
     let m;
     while ((m = wordRe.exec(rest))) {
       const offset = Number(m[1]);
       const d = Number(m[2]);
       const w = m[3];
       if (!w) continue;
-      words.push({ t: toSec(absolute ? offset : baseMs + offset), d: toSec(d), text: w });
+      rawWords.push({ offset, d, text: w });
     }
+    // absolute:'auto'：首字偏移与行起点同量级时按绝对时间处理。
+    // 网易云 yrc 的词标签就是绝对毫秒，而 QQ 音乐 QRC 用行内相对偏移，
+    // 两者行头形状相同，只能靠首字偏移量级区分（相对偏移不会超过行时长）。
+    const abs = absolute === 'auto'
+      ? rawWords.length > 0 && rawWords[0].offset >= baseMs - 100
+      : !!absolute;
+    const words = rawWords.map((w) => ({
+      t: toSec(abs ? w.offset : baseMs + w.offset), d: toSec(w.d), text: w.text,
+    }));
     const plain = rest.replace(wordRe, '').trim();
     if (!plain && !words.length) continue;
     // 逐字缺失时整行时长取行尾：用最后一个字的结束时间兜底
@@ -100,11 +109,60 @@ export function parseKRC(text) {
 }
 
 export function parseYRC(text) {
-  return parseWordLines(text, { wrap: 'paren' });
+  return parseWordLines(text, { wrap: 'paren', absolute: 'auto' });
 }
 
 export function parseQRC(text) {
   return parseWordLines(text, { wrap: 'paren' });
+}
+
+// A2 增强歌词：[mm:ss.xx]<mm:ss.xx>字。词标签是「相对整首的绝对时间」，本身不带时长，
+// 时长由下一个词 / 下一行起点推导。部分平台私有逐字变体会输出这种形状，
+// 与 LRCX 的区别是尖括号里是时间（冒号）而不是 `<l,r>` 边界（逗号）。
+export function parseA2LRC(text) {
+  if (typeof text !== 'string' || !text) return [];
+  const headRe = new RegExp(LRC_TAG_RE.source, 'g');
+  const wordRe = /<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>([^<>]+)/g;
+  const lines = [];
+  for (const raw of text.split('\n')) {
+    const head = raw.match(LRC_TAG_RE);
+    if (!head) continue;
+    const hms = head[3] ? Number(head[3].padEnd(3, '0').slice(0, 3)) : 0;
+    const baseMs = Number(head[1]) * 60000 + Number(head[2]) * 1000 + hms;
+    const rest = raw.replace(headRe, '');
+    const words = [];
+    let m;
+    wordRe.lastIndex = 0;
+    while ((m = wordRe.exec(rest))) {
+      const wms = m[3] ? Number(m[3].padEnd(3, '0').slice(0, 3)) : 0;
+      const t = Number(m[1]) * 60000 + Number(m[2]) * 1000 + wms;
+      words.push({ t: toSec(t), d: 0, text: m[4] });
+    }
+    const plain = rest.replace(/<[^<>]*>/g, '').trim();
+    if (!plain && !words.length) continue;
+    lines.push({
+      time: toSec(baseMs),
+      duration: 0,
+      text: plain || words.map((w) => w.text).join(''),
+      words,
+    });
+  }
+  lines.sort((a, b) => a.time - b.time);
+  // 词时长 = 下一词起点 - 本词起点；行尾词用下一行起点兜底。行时长沿用「下一行 - 本行」。
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const next = lines[i + 1];
+    const lineEnd = next ? next.time : Infinity;
+    for (let j = 0; j < line.words.length; j++) {
+      const w = line.words[j];
+      const nextT = j + 1 < line.words.length ? line.words[j + 1].t : lineEnd;
+      w.d = Math.max(0.05, (Number.isFinite(nextT) ? nextT : w.t + 0.5) - w.t);
+    }
+    const lastWord = line.words[line.words.length - 1];
+    const tail = lastWord ? lastWord.t + lastWord.d : line.time + 4;
+    line.duration = next ? Math.max(0.3, next.time - line.time) : Math.max(0.3, tail - line.time);
+  }
+  return lines;
 }
 
 // KRC：base64 → zlib inflate → 每字节 XOR 0x40 → 去 "krc1" 头。
@@ -134,6 +192,8 @@ export function detectLyricFormat(text) {
   if (/<\?xml|xmlns=["'][^"']*ttml/i.test(text)) return 'ttml';
   if (/^\[\d+,\d+\]</m.test(text)) return 'krc';
   if (/^\[\d+,\d+\]\(/m.test(text)) return 'yrc';
+  // A2：[mm:ss.xx]<mm:ss.xx>字，必须在普通 LRC 判定之前（它也以 [mm:ss] 开头）
+  if (/\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]\s*<\d{1,3}:\d{1,2}/.test(text)) return 'a2';
   if (/^\s*\[\d{1,2}:\d{1,2}/m.test(text)) return 'lrc';
   return 'unknown';
 }

@@ -507,6 +507,36 @@ app.post('/api/library/meta', (req, res) => {
   }
 });
 
+// 加密音频能力与解密缓存概况：本地音乐页据此提示「支持哪些加密格式」
+app.get('/api/decrypt', (req, res) => {
+  const store = require('./decrypt/store');
+  res.json({
+    code: 0,
+    data: {
+      formats: [...store.ENCRYPTED_EXT],
+      maxBytes: store.MAX_INPUT_BYTES,
+      cache: store.stats(),
+    },
+  });
+});
+
+// 清空解密缓存：只删 <dataDir>/decoded 下的内容，曲目的登记不受影响
+app.post('/api/decrypt/clear', (req, res) => {
+  const store = require('./decrypt/store');
+  const before = store.stats();
+  const fs = require('fs');
+  const path = require('path');
+  const dir = path.join(String(store.DIR || ''), '');
+  let removed = 0;
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      if (!/^[0-9a-f]{20}\.[a-z0-9]+$/i.test(name)) continue;
+      try { fs.unlinkSync(path.join(dir, name)); removed++; } catch (_) { /* 并发删除跳过 */ }
+    }
+  } catch (_) { /* 目录不存在视为已清空 */ }
+  res.json({ code: 0, data: { removed, cache: store.stats() } });
+});
+
 // 歌词译文兜底：key 只存本机，响应里只有译文本身
 app.get('/api/translate/state', (req, res) => res.json({ code: 0, data: translate.state() }));
 

@@ -14,7 +14,7 @@
 <p align="center">Windows · macOS · Linux · 简体中文 / 繁體中文 / English · Free and open source</p>
 
 <p align="center">
-  <a href="https://github.com/kedamano/Lonely-Guy-Music/releases"><img src="https://img.shields.io/badge/version-1.8.0-7c8cff?style=flat-square" alt="Version"></a>
+  <a href="https://github.com/kedamano/Lonely-Guy-Music/releases"><img src="https://img.shields.io/badge/version-1.9.0-7c8cff?style=flat-square" alt="Version"></a>
   <a href="https://www.electronjs.org/"><img src="https://img.shields.io/badge/Electron-44-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron"></a>
   <a href="https://github.com/kedamano/Lonely-Guy-Music/releases"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8957e5?style=flat-square" alt="Platform"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-c9d1d9?style=flat-square" alt="License"></a>
@@ -126,13 +126,14 @@ Drop local music in to play it through the same player and soundstage as online 
 ## And more
 
 - **AutoMix / gapless** — offline BPM and beat analysis; the fade exit aligns to a beat and silently falls back when analysis is unreliable.
-- **Word-level lyric formats** — automatic KRC, LRCX, YRC and QRC detection; TTML requires your own template containing `{id}`.
+- **Word-level lyric formats** — automatic KRC, LRCX, YRC, QRC and A2 detection, with `[language:]` multi-language sections and NetEase's absolute word timeline; TTML requires your own template containing `{id}`.
+- **Japanese romanization** — kana lines get Hepburn romaji automatically, preferring the platform's `romalrc` and falling back to local transliteration.
 - **Listening modes** — Relax, Focus, Drive and Pulse as incremental presets integrated with reduced motion.
 - **Four-layer track resolution** — LX source → platform native → aggregate alternatives → cross-platform match, with a 60-second negative cache for failures.
 - **Source priority and default-source sync** — five community sources are imported on first run, and their list page is probed periodically for updated addresses.
 - **Local plugin system** — capability allowlist and a separate `vm` context, disabled by default; **it is not a security sandbox**, so load trusted plugins only.
 - **Optional FFmpeg** — bring your own binary; the only operation is `-c copy -movflags +faststart` remuxing, never transcoding.
-- **Encrypted-audio decoding library** — server-side support for ncm, qmc, kwm, tm2, tm6 and Qishui MP4 `cenc`; **not wired into the player yet**, and `cbcs` plus DRM are unsupported.
+- **Encrypted-audio import** — drag ncm, qmc, mflac, mgg, kwm, tm2, tm6 and similar files into Local Music and they are decrypted on import into `userData/decoded`; Qishui MP4 `cenc` is supported, while `cbcs` and DRM are not.
 - **Reliable playback** — automatically skip to the next track on error, restore the last song and position on launch, and serve covers and audio through the same-origin proxy.
 - **In-app updates** — `electron-updater` plus GitHub Releases; new versions prompt on launch.
 
@@ -148,9 +149,9 @@ Drop local music in to play it through the same player and soundstage as online 
 | Favorites / History | Persists across sessions, removable and clearable, with a resume position per track |
 | Cloud playlists | Read "Liked Songs" and every cloud playlist; create, rename and delete; add or remove tracks and write changes back to the account |
 | Soundstage | 10-band EQ, five spatial-audio scenes, live spectrum, dual-deck crossfade, AutoMix and listening modes |
-| Lyrics | KRC/LRCX/YRC/QRC/TTML word-level lyrics, desktop lyrics and three lyrics-page backgrounds |
+| Lyrics | KRC/LRCX/YRC/QRC/A2/TTML word-level lyrics, Japanese romaji, desktop lyrics and three lyrics-page backgrounds |
 | Sources | LX script sandbox, URL/local import, priority ordering, user variables, update alerts and network proxy |
-| Local music | Drag in mp3/flac files or folders, download lyrics and covers, cache statistics and cleanup |
+| Local music | Drag in plain or encrypted audio (decrypted on import), download lyrics and covers, cache statistics and cleanup |
 | Desktop | Tray menu, mini mode, global media keys, OS media session, sleep prevention and auto-update |
 | Appearance | Six accent colors, cover-derived dynamic theme, six font sizes, four window sizes and reduced motion |
 | Languages | Simplified Chinese, Traditional Chinese and English, switched instantly |
@@ -303,6 +304,7 @@ server/
   health-probe.js     Active platform health probes and failure history
   ttml.js             TTML template validation, fetch and 6-hour cache
   ffmpeg.js           Optional FFmpeg faststart remux (no transcoding)
+  decrypt/            Decrypt-on-import store with content-addressed cache (ncm / qmc / kwm / tm2 / tm6 / MP4-CENC)
   plugins.js          Local plugin host (capability allowlist + isolated vm context)
   account.js          Account capabilities
   library.js          Local library
@@ -319,7 +321,8 @@ renderer/
     api.js            API client (timeouts, track normalization, source-availability cache)
     i18n.js           Trilingual runtime (dictionary + templates + dynamic sentence matching)
     lyrics.js         Unified LRC/word-level lyrics entry point and line seeking
-    lyrics-formats.js KRC / LRCX / YRC / QRC decoders
+    lyrics-formats.js KRC / LRCX / YRC / QRC / A2 decoders
+    lyrics-roman.js   Japanese Hepburn romanization
     lyrics-ttml.js    TTML word-level lyrics parser
     karaoke.js        Word-level progress and highlight calculations
     visualizer.js     Live spectrum (circular spectrum + waveform, including idle animation)
@@ -389,6 +392,8 @@ Guman Music implements the public [LX Music custom source script](https://lxmusi
 | `POST /api/platform/alternatives` | Alternative sources `{ platform, name, artist, duration }` for "switch source" |
 | `POST /api/platform/url` | Platform resolution `{ platform, musicInfo, name, artist, duration, quality, alternatives? }` |
 | `GET /api/cache/stats` · `POST /api/cache/clear` | Cache statistics / one-click cleanup (covers, resolved URLs, single-platform search, aggregate search) |
+| `GET /api/decrypt` | Encrypted-audio capabilities: supported formats, per-file limit and decoded-cache statistics |
+| `POST /api/decrypt/clear` | Clear the decoded cache under `userData/decoded` (library entries are kept) |
 
 </details>
 
@@ -444,7 +449,7 @@ node scripts/hero-pages-check.js # 47 artist/album detail contracts (routing + d
 node scripts/source-vars-check.js    # 29 source user-variable checks (@userVariables parsing + normalization + masking + required fields)
 node scripts/source-alert-check.js   # 17 source update-alert checks (length limit + single use + URL allowlist)
 node scripts/source-order-check.js   # 11 source-priority checks (configuration order + registry rebuild)
-node scripts/lyrics-formats-check.js # 32 word-level lyric-format checks (KRC / LRCX / YRC / QRC + auto-detection)
+node scripts/lyrics-formats-check.js # 52 word-level lyric-format checks (KRC / LRCX / YRC / QRC / A2 + absolute timeline + language sections + romaji)
 node scripts/karaoke-check.js        # 17 word-progress checks (line progress + word progress + boundary clamping)
 node scripts/ttml-check.js           # 9 TTML fetch checks (template validation + cache TTL + no failure caching)
 node scripts/crossfade-check.js      # 47 crossfade-curve checks (equal-power / linear / S-curve + window clamping)
@@ -493,8 +498,8 @@ Coverage includes live search, tab switching, playback, seek dragging, favorites
 - [x] **Optional media and extension capabilities** — encrypted-audio decoders (ncm / qmc / kwm / tm2 / tm6 / MP4-CENC), user-supplied FFmpeg faststart remuxing and a restricted local plugin host
 - [x] **Code signing / notarization pipeline** — `electron-builder.config.js` dynamically enables Windows SHA256 + RFC3161 timestamp signing and macOS Developer ID + hardened runtime + notarization; builds degrade to unsigned when certificates are absent, and certificates never enter the repository
 - [x] **In-app auto-update** — `electron-updater` plus GitHub Releases, with a prompt on launch after a new version is published
-- [ ] **Wire encrypted audio into the player** — only the server-side decoder library and node gates exist today; import and playback paths are still missing
-- [ ] **More complete word-level lyric sources** — translation alignment, Japanese romaji/furigana and more platform-specific variants
+- [x] **Encrypted audio wired into the player** — drag ncm / qmc / mflac / mgg / kwm / tm2 / tm6 files into Local Music; they are decrypted to plain audio on import and stored in a content-addressed cache, with a decrypted badge, one-click cache cleanup and automatic rebuild from the source file if plaintext is lost
+- [x] **More complete word-level lyric sources** — A2 enhanced LRC, NetEase YRC absolute timelines, automatic translation merging for KRC `[language:]` sections and Japanese Hepburn romaji (platform `romalrc` first, local transliteration as fallback)
 - [ ] **Windows cloud signing** — integrate a cloud signing service and add the post-build CI signing step
 
 ---
@@ -546,13 +551,13 @@ Favorites, playback history, search history and settings persist across sessions
 <details>
 <summary><b>How complete is word-level lyric support?</b></summary>
 
-Kugou KRC, Kuwo LRCX, QQ Music YRC / QRC and TTML (with your own template) are supported. **No TTML lyric library is bundled** — services such as `amll-ttml-db` must be deployed yourself, or you can enter an http(s) template containing `{id}` in Settings; otherwise no request is made. Plain LRC falls back to an even per-line fill. The KRC / LRCX / YRC / QRC decoders follow public implementations, so some vendor-specific variants may not expose word timings; in that case the app silently falls back to LRC instead of leaving the lyrics panel blank.
+Kugou KRC, Kuwo LRCX, QQ Music YRC / QRC, A2 enhanced LRC (`[mm:ss.xx]<mm:ss.xx>text`) and TTML (with your own template) are supported. `[language:...]` sections inside KRC are split automatically and the later sections are merged as translations; NetEase YRC word tags are parsed as absolute milliseconds while QQ QRC stays relative. Kana lyric lines can enable Japanese romaji: the platform's `romalrc` is preferred, with local Hepburn transliteration as fallback (including sokuon, moraic n and yōon). **No TTML lyric library is bundled** — services such as `amll-ttml-db` must be deployed yourself, or you can enter an http(s) template containing `{id}` in Settings; otherwise no request is made. Plain LRC falls back to an even per-line fill; vendor variants without word timings silently fall back to LRC instead of leaving the lyrics panel blank.
 </details>
 
 <details>
 <summary><b>Are encrypted-audio decryption and AutoMix supported?</b></summary>
 
-The server-side library supports ncm, qmc, kwm, tm2, tm6 and Qishui MP4 `cenc`, but **the decoder is not wired into the player yet**: only the library and node gates exist, with no import entry point or playback path. `cbcs` and DRM are unsupported. AutoMix, offline beat analysis, crossfade and gapless handoff are implemented; crossfade defaults to `0` seconds and AutoMix is off until explicitly enabled in Settings.
+Encrypted audio is wired into the player: ncm, qmc, mflac, mgg, kwm, tm2, tm6 and Qishui MP4 `cenc` can be dragged straight into Local Music, decrypted on import to `userData/decoded`, after which Range requests, seeking, the spectrum and AutoMix all operate on a plain audio file. The cache is keyed by source path + size + mtime, so editing the source rotates the entry; the per-file limit is 256 MB, and `cbcs` plus DRM are unsupported. Failed imports report a concrete reason (missing key, truncated file, unsupported version) instead of a generic error. AutoMix, offline beat analysis, crossfade and gapless handoff are implemented; crossfade defaults to `0` seconds and AutoMix is off until explicitly enabled in Settings.
 </details>
 
 <details>

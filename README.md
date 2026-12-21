@@ -14,7 +14,7 @@
 <p align="center">Windows · macOS · Linux · 简体中文 / 繁體中文 / English · 开源免费</p>
 
 <p align="center">
-  <a href="https://github.com/kedamano/Lonely-Guy-Music/releases"><img src="https://img.shields.io/badge/version-1.8.0-7c8cff?style=flat-square" alt="Version"></a>
+  <a href="https://github.com/kedamano/Lonely-Guy-Music/releases"><img src="https://img.shields.io/badge/version-1.9.0-7c8cff?style=flat-square" alt="Version"></a>
   <a href="https://www.electronjs.org/"><img src="https://img.shields.io/badge/Electron-44-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron"></a>
   <a href="https://github.com/kedamano/Lonely-Guy-Music/releases"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8957e5?style=flat-square" alt="Platform"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-c9d1d9?style=flat-square" alt="License"></a>
@@ -126,13 +126,14 @@ AutoMix 会离线分析 BPM 与拍点并按曲目缓存 30 天，把淡变起点
 ## 还有更多
 
 - **AutoMix / 无缝衔接**：BPM 与拍点离线分析，淡变起点对齐拍点；失败静默回落。
-- **逐字歌词格式**：KRC / LRCX / YRC / QRC 自动识别，TTML 需自备含 `{id}` 的模板。
+- **逐字歌词格式**：KRC / LRCX / YRC / QRC / A2 自动识别，支持 `[language:]` 多语言分节与网易云绝对时间轴；TTML 需自备含 `{id}` 的模板。
+- **日语罗马音**：含假名的歌词行自动标注 Hepburn 罗马字，优先使用平台 `romalrc`，缺失时本地转写。
 - **听歌模式**：舒缓 / 专注 / 驾驶 / 律动四套增量预设，与减少动态设置联动。
 - **四层取链兜底**：洛雪音源 → 平台原生 → 聚合备选 → 跨平台同曲，失败结果做 60 秒负缓存。
 - **音源优先级与默认源同步**：五个社区音源出厂自动导入，定时探测列表页同步最新地址。
 - **本地插件系统**：能力白名单、独立 `vm` 上下文、默认关闭；**不是安全沙箱**，只加载可信插件。
 - **可选 FFmpeg**：用户自备二进制，只做 `-c copy -movflags +faststart` 重排，不转码。
-- **加密音频解码库**：服务端支持 ncm / qmc / kwm / tm2 / tm6 与汽水 MP4 `cenc`；**尚未接入播放器**，`cbcs` 与 DRM 不支持。
+- **加密音频导入**：ncm / qmc / mflac / mgg / kwm / tm2 / tm6 等拖进本地音乐即自动解密，明文缓存在 `userData/decoded`；支持汽水 MP4 `cenc`，`cbcs` 与 DRM 不支持。
 - **可靠播放**：播放错误自动切下一首，启动自动续播上次歌曲与进度，封面与音频同走同源代理。
 - **应用内更新**：`electron-updater` + GitHub Releases，发布新版本后启动即提示。
 
@@ -148,9 +149,9 @@ AutoMix 会离线分析 BPM 与拍点并按曲目缓存 30 天，把淡变起点
 | 收藏 / 历史 | 跨会话持久化、可移除 / 清空、每首歌记住上次播放进度 |
 | 云歌单 | 读取「我喜欢的音乐」与全部云端歌单；新建 / 重命名 / 删除；加歌 / 移出歌曲并写回账号 |
 | 声场 | 10 段 EQ、5 套空间音频场景、实时频谱、双 deck 交叉淡变、AutoMix、听歌模式 |
-| 歌词 | KRC / LRCX / YRC / QRC / TTML 逐字歌词、桌面歌词、三种歌词页背景 |
+| 歌词 | KRC / LRCX / YRC / QRC / A2 / TTML 逐字歌词、日语罗马音、桌面歌词、三种歌词页背景 |
 | 音源 | 洛雪脚本沙箱、URL / 本地导入、优先级排序、用户变量、更新提醒、网络代理 |
-| 本地 | 拖入 mp3 / flac 等文件或文件夹、下载歌词与封面、缓存统计与清理 |
+| 本地 | 拖入普通或加密音频（导入时自动解密）、下载歌词与封面、缓存统计与清理 |
 | 桌面 | 托盘菜单、迷你模式、全局媒体键、系统媒体会话、阻止休眠、自动更新 |
 | 外观 | 六套强调色、封面取色动态主题、六档字号、四档窗口尺寸、减少动态 |
 | 语言 | 简体中文 / 繁體中文 / English，切换即时生效 |
@@ -303,6 +304,7 @@ server/
   health-probe.js     平台健康主动探测与故障记录
   ttml.js             TTML 模板校验、取词与 6 小时缓存
   ffmpeg.js           可选 FFmpeg faststart 重排（不转码）
+  decrypt/            加密音频导入时解密与内容寻址缓存（ncm / qmc / kwm / tm2 / tm6 / MP4-CENC）
   plugins.js          本地插件宿主（能力白名单 + 独立 vm 上下文）
   account.js          账号能力
   library.js          本地曲库
@@ -319,7 +321,8 @@ renderer/
     api.js            API 客户端（超时、曲目归一化、音源可用性缓存）
     i18n.js           三语言运行时（字典 + 模板 + 动态句正则匹配）
     lyrics.js         LRC / 逐字歌词统一入口与逐行定位
-    lyrics-formats.js KRC / LRCX / YRC / QRC 解码
+    lyrics-formats.js KRC / LRCX / YRC / QRC / A2 解码
+    lyrics-roman.js   日语罗马音（Hepburn）转写
     lyrics-ttml.js    TTML 逐字歌词解析
     karaoke.js        逐字进度与高亮计算
     visualizer.js     实时频谱（环形频谱 + 波形，含待机动画）
@@ -389,6 +392,8 @@ scripts/
 | `POST /api/platform/alternatives` | 备选来源 `{ platform, name, artist, duration }`，供「换源播放」 |
 | `POST /api/platform/url` | 平台取链 `{ platform, musicInfo, name, artist, duration, quality, alternatives? }` |
 | `GET /api/cache/stats` · `POST /api/cache/clear` | 缓存统计 / 一键清理（封面、取链、单平台搜索、聚合搜索） |
+| `GET /api/decrypt` | 加密音频能力：支持的格式、单文件上限与解密缓存统计 |
+| `POST /api/decrypt/clear` | 清空 `userData/decoded` 下的解密缓存（曲目登记不受影响） |
 
 </details>
 
@@ -444,7 +449,7 @@ node scripts/hero-pages-check.js # 47 项歌手 / 专辑详情页契约（路由
 node scripts/source-vars-check.js    # 29 项音源用户变量（@userVariables 解析 + 归一 + 掩码 + 必填）
 node scripts/source-alert-check.js   # 17 项音源更新提醒（长度上限 + 只生效一次 + URL 白名单）
 node scripts/source-order-check.js   # 11 项音源优先级（配置顺序 + registry 重建）
-node scripts/lyrics-formats-check.js # 32 项逐字歌词格式（KRC / LRCX / YRC / QRC + 自动识别）
+node scripts/lyrics-formats-check.js # 52 项逐字歌词格式（KRC / LRCX / YRC / QRC / A2 + 绝对时间轴 + 多语言分节 + 罗马音）
 node scripts/karaoke-check.js        # 17 项逐字进度（行进度 + 词进度 + 越界夹紧）
 node scripts/ttml-check.js           # 9 项 TTML 取词（模板校验 + 缓存 TTL + 失败不缓存）
 node scripts/crossfade-check.js      # 47 项交叉淡变曲线（等功率 / 线性 / S 曲线 + 窗口夹紧）
@@ -493,8 +498,8 @@ node scripts/cache-e2e.js         # 7 项真机存储区验证（需图形界面
 - [x] **可选媒体与扩展能力**：加密音频解码库（ncm / qmc / kwm / tm2 / tm6 / MP4-CENC）、用户自备 FFmpeg 的 faststart 重排、受限本地插件宿主
 - [x] **代码签名 / 公证链路**：`electron-builder.config.js` 按凭据动态启用 Windows SHA256 + RFC3161 时间戳签名、macOS Developer ID + hardened runtime + 公证；未配置证书时自动降级为未签名构建，证书绝不入库
 - [x] **应用内自动更新**：`electron-updater` + GitHub Releases 源，发布新版本后启动即提示
-- [ ] **加密音频接入播放器**：当前只有服务端解码库与 node 门禁，尚无导入入口与播放链路
-- [ ] **更完整的逐字歌词源**：翻译对齐、日语罗马音 / 假名注音与更多平台私有变体
+- [x] **加密音频接入播放器**：本地音乐页可直接拖入 ncm / qmc / mflac / mgg / kwm / tm2 / tm6 等加密文件，导入时解密为普通音频并写入内容寻址缓存；列表显示解密徽标，缓存可一键清理，明文丢失会在启动时按原文件重建
+- [x] **更完整的逐字歌词源**：A2 增强 LRC、网易云 YRC 绝对时间轴、KRC `[language:]` 多语言分节自动归并译文，以及日语 Hepburn 罗马音注音（平台 `romalrc` 优先，本地转写兜底）
 - [ ] **Windows 云签名**：接入云签名服务并补齐 CI 后置签名 step
 
 ---
@@ -546,13 +551,13 @@ node scripts/cache-e2e.js         # 7 项真机存储区验证（需图形界面
 <details>
 <summary><b>逐字歌词支持到什么程度？</b></summary>
 
-支持酷狗 KRC、酷我 LRCX、QQ 音乐 YRC / QRC，以及 TTML（需自备模板）。**没有内置 TTML 曲库**——`amll-ttml-db` 之类需要你自行部署或在设置页填一个含 `{id}` 的 http(s) 模板地址，否则不会发起任何请求。非逐字格式（普通 LRC）退回整行均分填充。KRC / LRCX / YRC / QRC 的解析按公开实现推断实现，个别平台的私有变体可能解析不出词级时间，此时静默回落 LRC，不会让歌词整片空白。
+支持酷狗 KRC、酷我 LRCX、QQ 音乐 YRC / QRC、A2 增强 LRC（`[mm:ss.xx]<mm:ss.xx>字`），以及 TTML（需自备模板）。KRC 里的 `[language:...]` 多语言分节会自动把后续分节并入译文；网易云 YRC 的词标签按绝对毫秒解析，QQ QRC 仍按相对偏移解析。含假名的歌词行可开启「日语歌词罗马音注音」：优先使用平台 `romalrc`，没有时本地按 Hepburn 转写（含促音、拨音与拗音）。**没有内置 TTML 曲库**——`amll-ttml-db` 之类需要你自行部署或在设置页填一个含 `{id}` 的 http(s) 模板地址，否则不会发起任何请求。非逐字格式（普通 LRC）退回整行均分填充；个别平台的私有变体解析不出词级时间时会静默回落 LRC，不会让歌词整片空白。
 </details>
 
 <details>
 <summary><b>支持加密音频解密 / AutoMix 吗？</b></summary>
 
-加密音频已在服务端库中支持 ncm / qmc / kwm / tm2 / tm6 与汽水 MP4 `cenc`，但**尚未接入播放器**：当前只有解码库与 node 门禁，没有导入入口或播放链路；`cbcs` 与 DRM 不支持。AutoMix、离线节拍分析、交叉淡变和无缝衔接已实现，其中交叉淡变默认 `0` 秒、AutoMix 默认关闭，需要在设置页显式开启。
+加密音频已经接入播放器：ncm / qmc / mflac / mgg / kwm / tm2 / tm6 以及汽水 MP4 `cenc` 可以直接拖进「本地音乐」，导入时解密成普通音频落在 `userData/decoded`，之后 Range、seek、频谱与 AutoMix 全部走普通文件。缓存按「原路径 + 大小 + mtime」寻址，源文件改动自动换新；单文件上限 256 MB，`cbcs` 与 DRM 不支持。导入失败会给出「缺少密钥 / 文件不完整 / 版本不支持」等具体原因，而不是笼统报错。AutoMix、离线节拍分析、交叉淡变和无缝衔接已实现，其中交叉淡变默认 `0` 秒、AutoMix 默认关闭，需要在设置页显式开启。
 </details>
 
 <details>

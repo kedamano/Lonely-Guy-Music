@@ -315,6 +315,8 @@ const ZH_TW = {
   '未配置翻译服务或翻译失败': '未設定翻譯服務或翻譯失敗', 翻译失败: '翻譯失敗',
   '译文按界面语言生成：简体/繁体界面译成中文，英文界面译成英文':
     '譯文依介面語言產生：簡體／繁體介面譯成中文，英文介面譯成英文',
+  日语歌词罗马音注音: '日語歌詞羅馬音注音',
+  '含假名的歌词行下方标注罗马字读音，方便跟唱': '含假名的歌詞行下方標註羅馬字讀音，方便跟唱',
   '优先使用网易云自带的官方译文；没有译文时，点歌词页的「翻译这首歌」才会调用你配置的模型，不会自动发起外部请求。':
     '優先使用網易雲內建的官方譯文；沒有譯文時，點歌詞頁的「翻譯這首歌」才會呼叫你設定的模型，不會自動發出外部請求。',
   翻译服务地址: '翻譯服務地址', 翻译服务密钥: '翻譯服務金鑰', 翻译模型: '翻譯模型',
@@ -799,6 +801,8 @@ const EN = {
   翻译失败: 'Translation failed',
   '译文按界面语言生成：简体/繁体界面译成中文，英文界面译成英文':
     'Translations follow the interface language: Chinese for Simplified/Traditional UI, English for the English UI',
+  日语歌词罗马音注音: 'Japanese romanization',
+  '含假名的歌词行下方标注罗马字读音，方便跟唱': 'Show romaji pronunciation under kana lyric lines for easier sing-along',
   '优先使用网易云自带的官方译文；没有译文时，点歌词页的「翻译这首歌」才会调用你配置的模型，不会自动发起外部请求。':
     'Official NetEase translations are used first. Only when a song has none will “Translate this song” call your own model — no external request happens on its own.',
   翻译服务地址: 'Translation service URL', 翻译服务密钥: 'Translation API key', 翻译模型: 'Translation model',

@@ -544,6 +544,14 @@ export function renderTrackList(container, tracks, {
     }
     if (t.vip) titleKids.push(el('span', { class: 'track__vip', text: 'VIP' }));
     if (t.variant) titleKids.push(el('span', { class: 'track__variant', text: t.variant }));
+    if (t.decrypted && t.format) {
+      // 解密徽标：说明这首是从加密音频（ncm/qmc…）解出来的，
+      // 用锁形图标 + 原始格式缩写，和 VIP / 来源徽标同一条视觉语言。
+      titleKids.push(el('span', { class: 'track__decrypt', title: '加密音频已解密' }, [
+        icon('lock-open'),
+        el('b', { text: t.format.toUpperCase() }),
+      ]));
+    }
 
     row.appendChild(el('div', { class: 'track__main' }, [
       el('div', { class: 'track__title' }, titleKids),

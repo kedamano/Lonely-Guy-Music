@@ -1001,6 +1001,74 @@ function escapeHtml(s) {
 
 /* ---------------- 视图：本地音乐 ---------------- */
 let localPage = 1; // 本地曲库客户端分页页码
+
+/** 加密音频能力面板：支持哪些加密格式、解密缓存统计、一键清理。 */
+async function buildDecryptPanel() {
+  const wrap = el('div', { class: 'decrypt-panel reveal' });
+  const head = el('div', { class: 'decrypt-panel__head' }, [
+    el('span', { class: 'decrypt-panel__title' }, [icon('lock-open'), '加密音频']),
+    el('span', { class: 'decrypt-panel__sub', text: '导入时自动解密，缓存在本机' }),
+  ]);
+  const body = el('div', { class: 'decrypt-panel__body' });
+  const actions = el('div', { class: 'decrypt-panel__actions' });
+  wrap.appendChild(head);
+  wrap.appendChild(body);
+  wrap.appendChild(actions);
+
+  async function refresh() {
+    body.innerHTML = '<span class="decrypt-panel__loading">读取解密能力…</span>';
+    actions.innerHTML = '';
+    try {
+      const info = await api.decryptInfo();
+      const fmts = (info && info.formats) || [];
+      const cache = (info && info.cache) || { count: 0, bytes: 0 };
+      const maxMB = Math.round((info && info.maxBytes) / (1024 * 1024)) || 0;
+      body.innerHTML = '';
+      body.appendChild(el('div', { class: 'decrypt-panel__stats' }, [
+        el('span', { class: 'decrypt-stat' }, [
+          el('b', { text: String(cache.count) }),
+          el('em', { text: ' 首已解密' }),
+        ]),
+        el('span', { class: 'decrypt-stat' }, [
+          el('b', { text: (cache.bytes / (1024 * 1024)).toFixed(1) + ' MB' }),
+          el('em', { text: ' 缓存占用' }),
+        ]),
+        el('span', { class: 'decrypt-stat decrypt-stat--max' }, [
+          el('b', { text: maxMB + ' MB' }),
+          el('em', { text: ' 单文件上限' }),
+        ]),
+      ]));
+      if (fmts.length) {
+        body.appendChild(el('div', { class: 'decrypt-panel__formats' }, [
+          el('span', { class: 'decrypt-panel__label', text: '支持的加密格式' }),
+          el('div', { class: 'decrypt-chips' }, fmts.map((f) => el('span', { class: 'decrypt-chip', text: f.toUpperCase() }))),
+        ]));
+      }
+      if (cache.count > 0) {
+        const btn = el('button', { class: 'btn btn--small btn--ghost', onclick: async () => {
+          btn.disabled = true;
+          btn.textContent = '清理中…';
+          try {
+            const r = await api.decryptClear();
+            toast(`已清理解密缓存（${(r && r.data && r.data.removed) || 0} 个文件）`);
+            await refresh();
+          } catch (e) {
+            btn.disabled = false;
+            btn.textContent = '清空缓存';
+            toast('清理失败：' + (e.message || ''), 4000, 'error');
+          }
+        } }, [icon('trash'), '清空缓存']);
+        actions.appendChild(btn);
+      }
+    } catch (_) {
+      body.innerHTML = '';
+      body.appendChild(el('span', { class: 'decrypt-panel__empty', text: '后端解密能力不可用' }));
+    }
+  }
+  await refresh();
+  return wrap;
+}
+
 async function renderLocal(token) {
   view.innerHTML = '';
   await library.load(); // 服务端清单（Electron）；浏览器环境直接返回会话清单
@@ -1021,8 +1089,9 @@ async function renderLocal(token) {
   }
 
   // 拖拽时把提示换成「松开即可导入 N 个文件」，用户不用猜这一下会丢进去多少
-  const dropHint = el('span', { text: '  ·  支持 mp3 / flac / wav / ogg / m4a / aac' });
-  const resetDropHint = () => { dropHint.textContent = '  ·  支持 mp3 / flac / wav / ogg / m4a / aac'; };
+  const PLAIN_FORMATS = 'mp3 / flac / wav / ogg / m4a / aac / opus';
+  const dropHint = el('span', { text: '  ·  支持 ' + PLAIN_FORMATS });
+  const resetDropHint = () => { dropHint.textContent = '  ·  支持 ' + PLAIN_FORMATS; };
   const drop = el('div', { class: 'dropzone reveal' }, [
     icon('upload'),
     el('div', {}, [
@@ -1044,6 +1113,10 @@ async function renderLocal(token) {
     importFiles(e.dataTransfer?.files);
   });
   view.appendChild(drop);
+
+  // 加密音频支持面板：后端能解哪些格式、解密缓存了多少，一眼能看清
+  // 非 Electron 环境没有后端解密能力，不展示，避免误导
+  if (persistNote) view.appendChild(buildDecryptPanel());
 
   const lib = library.all();
   lib.filter((t) => !t.duration).slice(0, 30).forEach(readMeta); // 补齐缺失时长并回写清单
@@ -1113,7 +1186,7 @@ async function pickLocalDir() {
   toast('正在扫描目录，请稍候…');
   try {
     const r = await library.scan(dir);
-    finishImport(r.added, r.skipped);
+    finishImport(r);
   } catch (e) {
     toast('扫描失败：' + (e.message || '目录不可读'), 5000, 'error');
   }
@@ -1122,7 +1195,7 @@ async function pickLocalDir() {
 async function importFiles(fileList) {
   try {
     const r = await library.addFiles(fileList);
-    finishImport(r.added, r.skipped);
+    finishImport(r);
   } catch (e) {
     toast('导入失败：' + (e.message || '无法读取所选文件'), 5000, 'error');
   }
@@ -1131,21 +1204,46 @@ async function importFiles(fileList) {
 async function importPaths(paths) {
   try {
     const r = await library.addPaths(paths);
-    finishImport(r.added, r.skipped);
+    finishImport(r);
   } catch (e) {
     toast('导入失败：' + (e.message || ''), 5000, 'error');
   }
 }
 
-function finishImport(added, skipped = 0) {
+function finishImport({ added = [], skipped = 0, failed = [] } = {}) {
   renderLocal(++routeToken);
+  // 解密失败比「格式不支持」更需要解释清楚：用户以为文件坏了，其实是版本没覆盖
+  const failedNote = failed.length ? `，${failed.length} 个加密文件解密失败` : '';
   if (!added?.length) {
+    if (failed.length) {
+      const first = failed[0];
+      toast(`加密音频解密失败：${first.name}（${decryptFailText(first.reason)}）`, 5000, 'error');
+      return;
+    }
     toast(skipped ? '没有可导入的音频文件' : '这些曲目已经在曲库里了');
     return;
   }
   // 只播刚导入的这批：曲库里已有旧曲时 index 0 未必是新导入的那首
   playCollection(added, 0); // 导入即出声，验证链路可用
-  toast(`已导入 ${added.length} 首本地音乐` + (skipped ? `，跳过 ${skipped} 个不支持的文件` : ''));
+  const decrypted = added.filter((t) => t.decrypted).length;
+  if (decrypted) {
+    const fmts = [...new Set(added.filter((t) => t.decrypted).map((t) => (t.format || '').toUpperCase()))].filter(Boolean);
+    toast(`已解密并导入 ${added.length} 首本地音乐` + (fmts.length ? `（${fmts.join(' / ')}）` : '') + failedNote,
+      failed.length ? 5000 : 2600, failed.length ? 'error' : 'ok');
+    return;
+  }
+  toast(`已导入 ${added.length} 首本地音乐` + (skipped ? `，跳过 ${skipped} 个不支持的文件` : '') + failedNote);
+}
+
+/** 解密失败原因 → 用户能看懂的一句话（后端只回枚举，不拼文案） */
+function decryptFailText(reason) {
+  const r = String(reason || '');
+  if (r === 'missing-key') return '缺少解密密钥，文件可能被修改过';
+  if (r === 'too-large') return '文件超过 256 MB';
+  if (r === 'truncated') return '文件不完整';
+  if (r.startsWith('unsupported-')) return '暂不支持该加密版本';
+  if (r === 'not-encrypted') return '不是可识别的加密音频';
+  return '解密失败';
 }
 
 // 本地文件缺少时长：读一次 metadata 回写清单，避免每次进入页面重复探测
@@ -3239,6 +3337,10 @@ function renderLyrics(lines) {
     if (mode === 'both' && l.trans && l.trans !== main) {
       d.appendChild(el('div', { class: 'lyric-line__trans', text: l.trans }));
     }
+    // 只看译文时原文不再显示，罗马音注音也随之隐藏，避免读音和译文错位
+    if (mode !== 'trans' && store.get('lyricRoman') && l.roman) {
+      d.appendChild(el('div', { class: 'lyric-line__roman', text: l.roman }));
+    }
     if (dragSeek) bindLyricDrag(d, l.time);
     else d.addEventListener('click', () => { player.seek(l.time + 0.02); });
     lyricEls.push(d);
@@ -4067,6 +4169,7 @@ function applySetting(key, value) {
       break;
     case 'karaokeLyric':
     case 'lyricDragSeek':
+    case 'lyricRoman':
       if (player.lyricLines.length) renderLyrics(player.lyricLines);
       break;
     case 'lyricLang':

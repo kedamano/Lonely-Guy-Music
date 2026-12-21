@@ -413,7 +413,21 @@ ipcMain.handle('dialog:openFile', async (_e, opts = {}) => {
 });
 
 // 本地曲库导入：返回绝对路径数组（渲染层 File 对象拿不到路径，需走系统对话框）
-const AUDIO_FILTERS = [{ name: '音频', extensions: ['mp3', 'flac', 'wav', 'ogg', 'm4a', 'aac', 'opus', 'ape', 'dsf'] }];
+// 加密格式也放进同一个选择器：导入时由后端解密落盘，用户不需要先手动转换
+const AUDIO_FILTERS = [
+  {
+    name: '音频与加密音频',
+    extensions: [
+      'mp3', 'flac', 'wav', 'ogg', 'm4a', 'aac', 'opus', 'ape', 'dsf', 'dff',
+      'ncm',
+      'qmc', 'qmc0', 'qmc2', 'qmc3', 'qmc4', 'qmc6', 'qmc8', 'qmcflac', 'qmcogg',
+      'mflac', 'mflac0', 'mgg', 'mgg0', 'mgg1', 'mggl',
+      'kwm', 'tm2', 'tm6',
+      'bkcmp3', 'bkcm4a', 'bkcflac', 'bkcwav', 'bkcape', 'bkcogg', 'bkcwma',
+    ],
+  },
+  { name: '全部文件', extensions: ['*'] },
+];
 ipcMain.handle('dialog:openMusicFiles', async () => {
   const { dialog } = require('electron');
   const result = await dialog.showOpenDialog(mainWindow, {
