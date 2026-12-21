@@ -199,17 +199,20 @@ export function renderPlaylistGrid(container, playlists, onOpen, opts = {}) {
     (opts.shelf ? container : track).appendChild(emptyState({ iconName: 'hall', title: '没有找到歌单', desc: '换个分类或关键词试试。' }));
     return;
   }
+  // 先离屏拼装再一次性插入：几十上百张卡片不会逐张触发样式与布局
+  const frag = document.createDocumentFragment();
   playlists.forEach((pl, i) => {
     const seen = markAnimated(`pl:${pl.id || pl.name}`);
+    const animateIn = !seen && i < 12;
     const card = el('div', {
-      class: 'pl-card' + (seen ? '' : ' reveal'),
+      class: 'pl-card' + (animateIn ? ' reveal' : ''),
       role: 'button',
       tabindex: '0',
       dataset: { idx: String(i) },
       'aria-label': `打开歌单 ${pl.name}`,
     });
-    // 错峰入场控制在 108ms 内：原来最多 320ms，点进页面会有明显的「还在一个个冒出来」
-    if (!seen) card.style.transitionDelay = Math.min(i, 6) * 18 + 'ms';
+    // 只让首屏前 12 张卡片错峰入场；其余直接呈现，避免一次切换挂上百个动画
+    if (animateIn) card.style.setProperty('--reveal-delay', Math.min(i, 6) * 14 + 'ms');
     card.appendChild(cover(pl.id || pl.name, pl.picUrl));
     // Coda 的 PlayCountBadge：封面角落的胶囊，播放量直接压在封面上，扫一眼就看到热度
     if (pl.playCount != null) {
@@ -230,8 +233,9 @@ export function renderPlaylistGrid(container, playlists, onOpen, opts = {}) {
       class: 'pl-card__meta',
       text: [pl.playCount != null ? playCountText(pl.playCount) : '', pl.creator?.nickname || ''].filter(Boolean).join(' · '),
     }));
-    track.appendChild(card);
+    frag.appendChild(card);
   });
+  track.appendChild(frag);
   bindGridDelegation(track, playlists, onOpen, opts);
   if (opts.shelf) container.appendChild(target);
 }
@@ -494,21 +498,22 @@ export function renderTrackList(container, tracks, {
 } = {}) {
   container.innerHTML = '';
   if (!tracks.length) return;
+  const frag = document.createDocumentFragment();
   tracks.forEach((t, i) => {
     const active = String(t.id) === String(currentId) &&
       (!currentSource || !t.source || t.source === currentSource) &&
       (currentSource || !t.source || t.source !== 'local' || String(t.id) === String(currentId));
     const seen = markAnimated(`tr:${t.source || 'online'}:${trackKey(t)}`);
+    const animateIn = !seen && i < 14;
     const row = el('div', {
-      class: 'track' + (seen ? '' : ' reveal') + (active ? ' is-active' : '') + (showAlbum ? '' : ' track--noalbum'),
+      class: 'track' + (animateIn ? ' reveal' : '') + (active ? ' is-active' : '') + (showAlbum ? '' : ' track--noalbum'),
       role: 'button',
       tabindex: '0',
       dataset: { idx: String(i), trackId: String(t.id), trackSource: t.source || 'online' },
       'aria-label': `${t.name}${t.artist ? ' - ' + t.artist : ''}`,
     });
-    // 列表错峰入场：借鉴 Coda 的 StaggeredAppearanceModifier，
-    // 逐行淡入 + 下移，每行 40ms、封顶 400ms，长列表也不会拖成「还在一个个冒出来」
-    if (!seen) row.style.transitionDelay = Math.min(i, 10) * 40 + 'ms';
+    // 只给前 14 行加错峰入场；长列表后续行直接显示，减少一次性动画数量
+    if (animateIn) row.style.setProperty('--reveal-delay', Math.min(i, 6) * 24 + 'ms');
 
     const idx = el('div', { class: 'track__idx' }, [
       el('span', { class: 'track__num', text: String(i + 1).padStart(2, '0') }),
@@ -579,8 +584,9 @@ export function renderTrackList(container, tracks, {
     row.appendChild(actions);
 
     row.appendChild(el('div', { class: 'track__dur', text: fmtMs(t.duration) }));
-    container.appendChild(row);
+    frag.appendChild(row);
   });
+  container.appendChild(frag);
   bindTrackDelegation(container, tracks, { onPlay, onAddQueue, onFav, onRemove, onMenu, onDownload });
 }
 

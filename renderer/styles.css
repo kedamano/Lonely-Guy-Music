@@ -151,7 +151,7 @@ body::after {
   position: relative; z-index: 12; height: var(--titlebar-h);
   display: grid; grid-template-columns: 1fr minmax(120px, auto) 1fr; align-items: center;
   padding: 0 8px 0 16px; gap: var(--sp-3);
-  background: rgba(8, 11, 16, 0.80); backdrop-filter: blur(18px);
+  background: rgba(8, 11, 16, 0.90); backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
 }
 .titlebar__drag { position: absolute; inset: 0; -webkit-app-region: drag; app-region: drag; }
@@ -833,10 +833,16 @@ html.is-scrolling .settings__theme:hover .settings__theme-dot { transform: none;
 .skeleton-card { height: 236px; border-radius: 18px; }
 .skeleton-row { height: 56px; border-radius: 11px; margin-bottom: 5px; }
 
-/* 借鉴 Coda ContentCrossfade：内容替换（骨架→结果）时新容器先透明再淡入，
-   与 revealIn 错层配合（容器淡入 + 内部卡片错峰），消除加载完成瞬间的生硬跳出。 */
-.xfade { opacity: 0; transition: opacity .28s ease-in-out; }
+/* 借鉴 Coda ContentCrossfade：内容替换（骨架→结果）时短暂淡入。
+   基础态始终为可见，动画只负责视觉过渡；即使 JS 补类被主线程拖住，
+   或动画被系统跳过，内容也不会卡在 opacity: 0。 */
+.xfade {
+  opacity: 1;
+  animation: contentFadeIn 140ms ease-out both;
+  animation-delay: var(--xfade-delay, 0ms);
+}
 .xfade.is-in { opacity: 1; }
+@keyframes contentFadeIn { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------- 歌单详情 ---------- */
 .pl-hero {
@@ -1482,7 +1488,13 @@ html[data-fontsize="xl"] { font-size: 16.25px; }
 html[data-fontsize="xxl"] { font-size: 17.5px; }
 
 /* ---------- 关闭动画效果（设置 → 基本设置） ---------- */
-html[data-anim="off"] .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+html[data-anim="off"] .reveal,
+html[data-anim="off"] .xfade {
+  opacity: 1 !important;
+  transform: none !important;
+  animation: none !important;
+  transition: none !important;
+}
 html[data-anim="off"] .pl-card, html[data-anim="off"] .hero__bar, html[data-anim="off"] .brand-mark,
 html[data-anim="off"] .track__eq span, html[data-anim="off"] .np__vinyl { animation: none !important; }
 html[data-anim="off"] * { transition-duration: 1ms !important; }
@@ -2029,7 +2041,7 @@ html[data-anim="off"] .np__bg::after {
 .queue-panel {
   position: fixed; top: var(--titlebar-h); bottom: var(--playerbar-h); right: 0; width: var(--queue-w);
   z-index: 22; display: flex; flex-direction: column;
-  background: rgba(13, 18, 25, 0.96); backdrop-filter: blur(28px);
+  background: rgba(13, 18, 25, 0.985); backdrop-filter: blur(16px);
   border-left: 1px solid var(--border); box-shadow: -24px 0 60px rgba(0,0,0,.4);
   transform: translateX(102%); transition: transform var(--dur) var(--ease);
 }
@@ -2089,13 +2101,19 @@ html[data-anim="off"] .np__bg::after {
 }
 
 /* ---------- 入场编排 ---------- */
-.reveal { opacity: 0; transform: translateY(14px); }
-.reveal.in { opacity: 1; transform: none; transition: opacity var(--dur-slow) var(--ease), transform var(--dur-slow) var(--ease); }
-/* 入场错峰只保留 4 级、最多 120ms：原来排到 350ms，切页时会有「内容还在一个个冒出来」的迟滞感 */
-.reveal:nth-child(2) { transition-delay: 30ms; }
-.reveal:nth-child(3) { transition-delay: 60ms; }
-.reveal:nth-child(4) { transition-delay: 90ms; }
-.reveal:nth-child(5) { transition-delay: 120ms; }
+/* 默认可见 + CSS keyframes 自动播放：不依赖 requestAnimationFrame 补类。
+   这样长任务、掉帧或页面隐藏时，内容最差也只是少播一次动画，不会整块空白。 */
+.reveal {
+  opacity: 1;
+  transform: none;
+  animation: revealUp 280ms var(--ease) both;
+  animation-delay: var(--reveal-delay, 0ms);
+}
+.reveal.in { opacity: 1; transform: none; }
+@keyframes revealUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 
 /* ---------- 迷你模式 ---------- */
 body.mini .titlebar,
@@ -2541,8 +2559,9 @@ html { color-scheme: dark; }
 
 /* ---------- 播放条 ---------- */
 .playerbar {
-  background: linear-gradient(180deg, rgba(13, 18, 25, .88), rgba(8, 11, 16, .94));
-  backdrop-filter: blur(28px) saturate(150%);
+  /* 播放条常驻在内容下方：背景本身已接近不透明，弱化大半径模糊可显著降滚动重绘 */
+  background: linear-gradient(180deg, rgba(13, 18, 25, .97), rgba(8, 11, 16, .985));
+  backdrop-filter: blur(12px) saturate(120%);
 }
 .pb__cover { border-radius: 13px; }
 .pb__cover:hover { box-shadow: var(--shadow-2), 0 0 0 1px var(--accent-line); }
@@ -2584,8 +2603,8 @@ html { color-scheme: dark; }
 
 /* ---------- 队列抽屉 ---------- */
 .queue-panel {
-  background: linear-gradient(180deg, rgba(15, 21, 30, .97), rgba(10, 14, 20, .98));
-  backdrop-filter: blur(30px) saturate(150%);
+  background: linear-gradient(180deg, rgba(15, 21, 30, .985), rgba(10, 14, 20, .992));
+  backdrop-filter: blur(16px) saturate(130%);
   box-shadow: -30px 0 70px -20px rgba(0, 0, 0, .65), inset 1px 0 0 rgba(238, 244, 255, .05);
 }
 .queue-row { border-radius: 12px; contain: layout style; }
@@ -2610,12 +2629,6 @@ html { color-scheme: dark; }
 .account.is-login .account__avatar { box-shadow: 0 0 0 3px var(--accent-soft); }
 
 /* ---------- 动效与切页性能 ---------- */
-/* 切页入场收短到 420ms：保留层次，但不再有「内容一个个冒出来」的迟滞 */
-.reveal.in { transition-duration: 420ms; }
-.reveal:nth-child(2) { transition-delay: 24ms; }
-.reveal:nth-child(3) { transition-delay: 48ms; }
-.reveal:nth-child(4) { transition-delay: 72ms; }
-.reveal:nth-child(5) { transition-delay: 96ms; }
 /* 长列表滚动时不为整页反复计算布局 */
 .main { overscroll-behavior: contain; }
 .tracklist, .queue-panel__body { overscroll-behavior: contain; }
@@ -2714,7 +2727,7 @@ html { color-scheme: dark; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .reveal { opacity: 1; transform: none; }
+  .reveal, .xfade { opacity: 1; transform: none; }
 }
 
 /* =========================================================
@@ -2753,13 +2766,6 @@ html { color-scheme: dark; }
 }
 .pl-card:active { transform: scale(.992); }
 .shelf__track > .pl-card:hover { transform: translateY(-2px); }
-
-/* ---------- 入场动效：420ms → 300ms，错峰间隔减半 ---------- */
-.reveal.in { transition-duration: 300ms; }
-.reveal:nth-child(2) { transition-delay: 16ms; }
-.reveal:nth-child(3) { transition-delay: 32ms; }
-.reveal:nth-child(4) { transition-delay: 48ms; }
-.reveal:nth-child(5) { transition-delay: 64ms; }
 
 /* ---------- 路由切换期：暂停常驻装饰动画，关闭卡片过渡 ---------- */
 html.is-routing .brand-mark,
@@ -2904,7 +2910,11 @@ body.stage-open .alertdock {
 }
 
 /* ---------- 6. 长列表渲染收敛 ---------- */
-.pl-card { contain: layout style; }
+.pl-card {
+  /* 视口外的歌单卡片跳过排版与绘制：大网格首帧只处理可见的几行 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
 .track {
   content-visibility: auto;
   contain-intrinsic-size: auto 56px;

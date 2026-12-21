@@ -121,14 +121,33 @@ export class SettingsView {
 
   async init() {
     this.container.innerHTML = '';
-    this.renderSkeleton();
+    // 设置页会在页内改选项后被重复 init，用序号作废旧的一轮分块渲染，
+    // 避免两轮 DOM 交错写进同一个容器。
+    const seq = (this._initSeq || 0) + 1;
+    this._initSeq = seq;
+    await this.renderSkeleton(seq);
+    if (seq !== this._initSeq) return;
     await Promise.all([
       this.load(), this.loadTranslate(), this.loadDownload(),
       this.loadHealth(), this.loadSoundSources(), this.loadPlatformAuth(),
       this.pluginsSection ? this.pluginsSection.load() : Promise.resolve(),
     ]);
+    if (seq !== this._initSeq) return;
     // 状态行与占位符是接口回来后才写入的，首屏那次 applyLang 看不到它们
     this.refreshLang();
+  }
+
+  // 分块构建之间的让帧：先让浏览器把已插入的节点排版并绘制出来，
+  // 再继续下一块，避免一次性拼完整页造成长时间主线程占用。
+  paintGap(seq, wrap) {
+    return new Promise((resolve) => {
+      const done = () => resolve(seq === this._initSeq && wrap.isConnected);
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => setTimeout(done, 0));
+      } else {
+        setTimeout(done, 0);
+      }
+    });
   }
 
   // 只补翻本视图的节点，避免整文档重扫
@@ -383,8 +402,10 @@ export class SettingsView {
     return { cb, paint };
   }
 
-  renderSkeleton() {
+  async renderSkeleton(seq) {
     const wrap = el('div', { class: 'settings__wrap' });
+    // 先入文档再逐块填充：标题与基本设置不必等整页拼完即可显示
+    this.container.appendChild(wrap);
     wrap.appendChild(heading('SETTINGS', '设置', '播放、外观、歌词、列表与下载，全部选项即时生效。'));
 
     /* ---------- 基本设置 ---------- */
@@ -537,6 +558,7 @@ export class SettingsView {
     play.appendChild(ttmlRow);
     this.toggleRow(play, { key: 'taskbarProgress', label: '在任务栏上显示当前歌曲播放进度', desc: 'Windows 任务栏图标显示播放进度' });
     wrap.appendChild(play);
+    if (!(await this.paintGap(seq, wrap))) return;
 
     /* ---------- 音效（空间音频 / 场景预设） ---------- */
     const fx = this.section('音效', '空间音频与场景预设直接作用于 Web Audio 音频链，播放中即时生效；与上面的 10 段均衡器叠加使用。');
@@ -622,6 +644,7 @@ export class SettingsView {
     this.toggleRow(listSet, { key: 'dblClickSwitch', label: '双击列表里的歌曲时自动切换到当前列表播放', desc: '双击直接用当前列表替换播放队列' });
     this.segRow(listSet, { key: 'addToQueuePos', label: '添加歌曲到播放列表的位置', options: [{ key: 'top', label: '顶部' }, { key: 'bottom', label: '底部' }] });
     wrap.appendChild(listSet);
+    if (!(await this.paintGap(seq, wrap))) return;
 
     /* ---------- 下载设置 ---------- */
     const down = this.section('下载设置', '把在线歌曲连同歌词、封面落到本地，并登记进本地曲库；断网或上游接口失效时，下载过的歌照样能播、能收藏。');
@@ -784,6 +807,7 @@ export class SettingsView {
     this.healthLogWrap.appendChild(this.healthLog);
     healthSec.appendChild(this.healthLogWrap);
     wrap.appendChild(healthSec);
+    if (!(await this.paintGap(seq, wrap))) return;
 
     /* ---------- 存储（磁盘缓存） ---------- */
     const storeSec = this.section('存储', '封面、字体与接口响应会缓存在本地，加快二次加载。清理只删缓存，不影响登录状态、歌单、下载与音源配置。');
@@ -1014,8 +1038,6 @@ export class SettingsView {
     ]));
     aboutSec.appendChild(about);
     wrap.appendChild(aboutSec);
-
-    this.container.appendChild(wrap);
   }
 
   /* ---------- 存储：磁盘缓存 ---------- */
@@ -1173,6 +1195,7 @@ export class SettingsView {
       }));
       return;
     }
+    const frag = document.createDocumentFragment();
     this.sources.forEach((s, i) => {
       const platforms = Object.entries(s.sources || {})
         .filter(([, v]) => v.qualitys && v.qualitys.length)
@@ -1240,8 +1263,9 @@ export class SettingsView {
       actions.appendChild(el('button', { class: 'btn btn--small btn--danger', onclick: () => this.onRemove(s.id) }, [icon('trash'), '删除']));
       card.appendChild(actions);
 
-      this.sourceList.appendChild(card);
+      frag.appendChild(card);
     });
+    this.sourceList.appendChild(frag);
   }
 
   // 更新提醒：log 来自第三方脚本，只能用 textContent 写入，禁止当 HTML 解析。
@@ -1526,15 +1550,17 @@ export class SettingsView {
     }
     if (!this.dsList) return;
     this.dsList.innerHTML = '';
+    const frag = document.createDocumentFragment();
     (h.sources || []).forEach((s) => {
       const status = !s.imported ? '未导入' : (s.upToDate ? '已是最新' : '地址已更新');
       const dot = !s.imported ? 'unknown' : (s.upToDate ? 'ok' : 'warn');
-      this.dsList.appendChild(this.itemRow({
+      frag.appendChild(this.itemRow({
         dot,
         name: `${s.name} · ${status}`,
         meta: `${s.maintainer ? s.maintainer + '　' : ''}${s.url}`,
       }));
     });
+    this.dsList.appendChild(frag);
     this.refreshLang();
   }
 
@@ -1589,13 +1615,14 @@ export class SettingsView {
     }
     if (!this.healthList) return;
     this.healthList.innerHTML = '';
+    const frag = document.createDocumentFragment();
     (h.platforms || []).forEach((p) => {
       const stages = p.stages || {};
       const detail = Object.entries(stages).map(([name, s]) => {
         const label = name === 'search' ? '搜索' : name === 'url' ? '取链' : name;
         return `${label}：${s.ok ? `通过${s.detail ? `（${s.detail}）` : ''}` : `失败（${s.error || '未知原因'}）`}`;
       }).join('　');
-      this.healthList.appendChild(this.itemRow({
+      frag.appendChild(this.itemRow({
         dot: p.state,
         name: `${p.label} · ${HEALTH_LABELS[p.state] || p.state}`,
         meta: `${p.sample ? `探测曲目《${p.sample.name}》　` : ''}`
@@ -1605,16 +1632,19 @@ export class SettingsView {
           + (detail ? `\n${detail}` : ''),
       }));
     });
+    this.healthList.appendChild(frag);
     if (this.healthLog) {
       this.healthLog.innerHTML = '';
+      const logFrag = document.createDocumentFragment();
       (h.log || []).slice(0, 20).forEach((e) => {
-        this.healthLog.appendChild(el('div', {
+        logFrag.appendChild(el('div', {
           class: 'itemrow__meta',
           text: `${new Date(e.at).toLocaleString()}　${(h.platforms.find((p) => p.key === e.platform) || {}).label || e.platform}`
             + `　${HEALTH_LABELS[e.from] || e.from} → ${HEALTH_LABELS[e.to] || e.to}${e.reason ? `　${e.reason}` : ''}`,
         }));
       });
-      if (!(h.log || []).length) this.healthLog.appendChild(el('div', { class: 'settings__desc', text: '暂无状态迁移记录' }));
+      if (!(h.log || []).length) logFrag.appendChild(el('div', { class: 'settings__desc', text: '暂无状态迁移记录' }));
+      this.healthLog.appendChild(logFrag);
     }
     this.refreshLang();
   }

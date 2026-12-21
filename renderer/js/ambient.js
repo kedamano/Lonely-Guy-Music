@@ -9,6 +9,8 @@ let energyGetter = () => 0;
 let progressGetter = null;
 let frameHook = null;
 let lastProgress = -1;
+let lastAmb = -1;
+let lastFrameProgress = -1;
 
 /**
  * 启动氛围层。target 通常是 #npBg，每帧写入 --amb（0..1）。
@@ -27,9 +29,14 @@ export function startAmbient(el, energyGetterFn, lyricProgressGetter, onFrame) {
     if (!target) return;
     let e = 0;
     try { e = energyGetter() || 0; } catch (_) { e = 0; }
-    target.style.setProperty('--amb', (Math.max(0, Math.min(1, e))).toFixed(3));
+    e = Math.max(0, Math.min(1, e));
+    // 写自定义属性会触发这一层的样式重算：静止时能量几乎不变，没必要每帧写
+    if (Math.abs(e - lastAmb) > 0.005) {
+      lastAmb = e;
+      target.style.setProperty('--amb', e.toFixed(3));
+    }
+    let p = 0;
     if (progressGetter) {
-      let p = 0;
       try { p = progressGetter() || 0; } catch (_) { p = 0; }
       p = Math.max(0, Math.min(1, p));
       // 根变量变化会触发全树样式重算，差值小于 0.4% 就不写
@@ -38,7 +45,10 @@ export function startAmbient(el, energyGetterFn, lyricProgressGetter, onFrame) {
         document.documentElement.style.setProperty('--lyric-p', p.toFixed(3));
       }
     }
-    if (frameHook) {
+    // 暂停或一行唱完时进度不变，逐字 DOM 也不必重复刷
+    const progressMoved = !progressGetter || Math.abs(p - lastFrameProgress) > 0.0015;
+    if (frameHook && progressMoved) {
+      lastFrameProgress = p;
       try { frameHook(); } catch (_) { /* 帧回调失败不能拖垮氛围层 */ }
     }
   };
@@ -55,4 +65,6 @@ export function stopAmbient() {
   progressGetter = null;
   frameHook = null;
   lastProgress = -1;
+  lastAmb = -1;
+  lastFrameProgress = -1;
 }

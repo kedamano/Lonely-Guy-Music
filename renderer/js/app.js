@@ -93,38 +93,60 @@ async function router() {
   window.clearTimeout(router._settle);
   router._settle = window.setTimeout(() => {
     document.documentElement.classList.remove('is-routing');
-  }, 340);
-  saveScroll(); // 离开当前列表前记住滚动位置
+  }, 180);
+  // 离开当前列表前记住滚动位置；渲染期间冻结采样，避免清空容器触发
+  // 的 scroll=0 把旧路由的位置覆盖掉。
+  beginRouteScroll();
   const token = ++routeToken;
   const h = location.hash.replace(/^#\/?/, '');
   const [name, param] = h.split('/');
   if (name === 'playlist' && param) {
     currentRoute = 'playlist';
     setActiveNav('');
-    return renderPlaylist(param, token);
+    try {
+      return await renderPlaylist(param, token);
+    } finally {
+      finishRouteScroll(token);
+    }
   }
   if (name === 'sheet' && param) {
     currentRoute = 'sheet';
     setActiveNav('mine');
-    return renderSheet(param, token);
+    try {
+      return await renderSheet(param, token);
+    } finally {
+      finishRouteScroll(token);
+    }
   }
   // 歌手 / 专辑详情：曲目行里的歌手名、专辑名以及专辑卡片都会落到这两条路由
   if (name === 'artist' && param) {
     currentRoute = 'artist';
     setActiveNav('');
-    return renderArtist(param, token);
+    try {
+      return await renderArtist(param, token);
+    } finally {
+      finishRouteScroll(token);
+    }
   }
   if (name === 'album' && param) {
     currentRoute = 'album';
     setActiveNav('');
-    return renderAlbum(param, token);
+    try {
+      return await renderAlbum(param, token);
+    } finally {
+      finishRouteScroll(token);
+    }
   }
   // #/mine/pins 这类深链：直接把「我的」切到指定分页
   if (name === 'mine' && param && MINE_TABS.some((t) => t.key === param)) mineTab = param;
   currentRoute = routes[name] ? name : 'discover';
   setActiveNav(currentRoute);
-  await (routes[name] || renderDiscover)(token);
-  applyLang(currentLang(), view); // 新渲染的节点套用当前语言
+  try {
+    await (routes[name] || renderDiscover)(token);
+    applyLang(currentLang(), view); // 新渲染的节点套用当前语言
+  } finally {
+    finishRouteScroll(token);
+  }
 }
 window.addEventListener('hashchange', router);
 
@@ -285,8 +307,8 @@ async function renderDiscover(token) {
     const holder = el('div', { class: 'shelf-slot xfade' });
     renderPlaylistGrid(holder, list, openPlaylist, { shelf: true });
     grid.replaceWith(holder);
-    // ContentCrossfade：先透明入场，再淡入，与内部卡片错峰配合，消除加载完成瞬间的生硬跳出
-    requestAnimationFrame(() => requestAnimationFrame(() => holder.classList.add('is-in')));
+    // 入场由 .xfade 的 CSS 动画自动完成，不依赖下一帧补类。
+    holder.classList.add('is-in');
   } catch (e) {
     if (token !== routeToken) return;
     grid.replaceWith(emptyState({
@@ -400,8 +422,8 @@ function paintDaily(sec, data) {
     ]));
   }
   revealIn();
-  // 容器淡入，与内部 reveal 错峰层叠
-  requestAnimationFrame(() => requestAnimationFrame(() => inner.classList.add('is-in')));
+  // 容器淡入，与内部 reveal 错峰层叠；CSS 动画自带可见性兜底。
+  inner.classList.add('is-in');
   applyLang(currentLang(), view);
 }
 
@@ -438,7 +460,8 @@ async function renderHall(token) {
   const body = el('div', { class: 'hall-body' });
   view.appendChild(body);
   revealIn();
-  paintHall(body, token);
+  // 等数据网格真正落到 DOM 再结束路由渲染，滚动位置恢复才有足够高度可落
+  await paintHall(body, token);
 }
 
 async function paintHall(body, token) {
@@ -452,13 +475,12 @@ async function paintHall(body, token) {
     hallTotal = Number(r.total || 0);
     hallPageCount = Math.max(1, Math.ceil(hallTotal / HALL_PAGE_SIZE));
     if (hallPage > hallPageCount) { hallPage = hallPageCount; return paintHall(body, token); }
-    const g = el('div', { class: 'grid xfade' });
+    // 结果网格保持立即可见，只让卡片自身错峰入场。
+    // 容器也参与淡入时，主线程一忙就会出现整块纯背景的空窗。
+    const g = el('div', { class: 'grid' });
     renderPlaylistGrid(g, (r.playlists || []).map(normalizePlaylist), openPlaylist);
     grid.replaceWith(g);
-    // 音乐馆是异步替换骨架屏，必须在真实卡片插入后再触发一次 reveal；
-    // 否则 .reveal 会一直停在 opacity: 0，看起来像整页空白。
     revealIn();
-    requestAnimationFrame(() => requestAnimationFrame(() => g.classList.add('is-in')));
     body.appendChild(pager({
       page: hallPage, pageCount: hallPageCount, total: hallTotal, unit: '个歌单',
       onChange: (p) => {
@@ -850,7 +872,7 @@ function renderSearchOutput() {
     // 引导页与结果页共用交叉淡入，避免「热门搜索」硬切入场
     const guide = buildSearchGuide();
     out.appendChild(guide);
-    requestAnimationFrame(() => requestAnimationFrame(() => guide.classList.add('is-in')));
+    guide.classList.add('is-in');
     return;
   }
 
@@ -939,8 +961,8 @@ function renderSearchOutput() {
     out.appendChild(grid);
     if (search.pageCount > 1) out.appendChild(searchPager());
   }
-  // 搜索结果内容交叉淡入（骨架→结果），与 revealIn 错层配合；双 rAF 确保初始透明先绘制再过渡
-  requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('#searchOut .xfade').forEach((e) => e.classList.add('is-in'))));
+  // 搜索结果内容由 .xfade CSS 动画自动淡入，不依赖下一帧补类。
+  document.querySelectorAll('#searchOut .xfade').forEach((e) => e.classList.add('is-in'));
   revealIn();
   applyLang(currentLang(), view); // 搜索结果刷新后套用当前语言
 }
@@ -1448,7 +1470,6 @@ function sheetCard(s) {
     onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate('sheet', s.id); } },
     oncontextmenu: (e) => { e.preventDefault(); openSheetMenu(s, e.clientX, e.clientY); },
   });
-  card.style.transitionDelay = '0ms';
   card.appendChild(cover(s.id, ''));
   card.querySelector('.pl-card__cover').appendChild(
     el('button', { class: 'pl-card__play', title: '打开歌单', 'aria-label': '打开歌单', onclick: (e) => { e.stopPropagation(); navigate('sheet', s.id); } }, [icon('play')]),
@@ -2122,7 +2143,7 @@ function paintCloudLists(out, grid) {
     const g = el('div', { class: 'grid' });
     renderPlaylistGrid(g, list, open, withMenu ? { menuFor: cloudCardMenu } : {});
     sec.appendChild(g);
-    sec.style.transitionDelay = (index * 60) + 'ms';
+    sec.style.setProperty('--xfade-delay', (index * 60) + 'ms');
     crossfadeIn(sec);
     return sec;
   };
@@ -3053,9 +3074,11 @@ player.on('sleepend', () => {
 
 /* ---------- AutoMix 徽章 ---------- */
 let automixBadgeTimer = null;
+let automixBadgeRaf = 0;
 function hideAutomixBadge(animate = false) {
   const badge = $('automixBadge');
   if (!badge) return;
+  if (automixBadgeRaf) { cancelAnimationFrame(automixBadgeRaf); automixBadgeRaf = 0; }
   clearTimeout(automixBadgeTimer);
   automixBadgeTimer = null;
   if (!animate) {
@@ -3081,8 +3104,11 @@ function showAutomixBadge(detail) {
   badge.hidden = false;
   // 重触发入场动画，让连续两次混音也有明确的视觉反馈
   badge.style.animation = 'none';
-  void badge.offsetWidth;
-  badge.style.animation = '';
+  if (automixBadgeRaf) cancelAnimationFrame(automixBadgeRaf);
+  automixBadgeRaf = requestAnimationFrame(() => {
+    automixBadgeRaf = 0;
+    badge.style.animation = '';
+  });
   automixBadgeTimer = setTimeout(() => hideAutomixBadge(true), 6000);
 }
 window.addEventListener('guman:automix', (e) => showAutomixBadge(e.detail));
@@ -3736,6 +3762,8 @@ function setStage(open, persist = true) {
   document.body.classList.toggle('stage-open', open);
   $('stage').setAttribute('aria-hidden', open ? 'false' : 'true');
   $('btnStage').classList.toggle('is-active', open);
+  // 频谱只在可见时跑：声场关闭后不再让画布空转
+  if (viz) viz.setActive(open || $('np').classList.contains('open'));
   if (persist) store.set({ stageOpen: open });
 }
 
@@ -3987,6 +4015,7 @@ function openNp() {
   closeQueue();
   $('np').classList.add('open');
   $('np').setAttribute('aria-hidden', 'false');
+  if (viz) viz.setActive(true);
   lastLyricIdx = -1;
   updateLyric(player.audio.currentTime || 0);
   const active = lyricEls.find((e) => e.classList.contains('is-active'));
@@ -4004,6 +4033,7 @@ function closeNp() {
   $('np').classList.remove('open');
   $('np').setAttribute('aria-hidden', 'true');
   stopAmbient();
+  if (viz) viz.setActive($('app').classList.contains('stage-open'));
 }
 
 async function toggleMini() {
@@ -4069,29 +4099,15 @@ function revealIn() {
   const scope = document.getElementById('view') || document;
   const nodes = scope.querySelectorAll('.reveal');
   if (!nodes.length) return;
-  requestAnimationFrame(() => {
-    nodes.forEach((e) => e.classList.add('in'));
-    // 入场用的 transition-delay 只该作用于这一次淡入：
-    // 留在行内样式里会让之后的悬停/按压反馈也一起延迟，手感发黏。
-    // 统一清理：一个冒泡的 transitionend 监听 + 一个兜底计时器，
-    // 避免为每个节点各挂监听/计时器造成的切页卡顿。
-    let timer = 0;
-    const clear = () => {
-      window.clearTimeout(timer);
-      scope.removeEventListener('transitionend', onEnd);
-      nodes.forEach((e) => { e.style.transitionDelay = ''; });
-    };
-    const onEnd = (ev) => { if (ev.propertyName === 'opacity') clear(); };
-    timer = window.setTimeout(clear, 1000);
-    scope.addEventListener('transitionend', onEnd);
-  });
+  // .reveal 本身默认可见，CSS keyframes 只负责视觉入场。
+  // 同步补 .in 既能让关闭动画时立即显示，也避免下一帧被长任务拖住。
+  nodes.forEach((e) => e.classList.add('in'));
 }
 
 /* 借鉴 Coda ContentCrossfade：把新节点淡入而不是硬切。
-   双 rAF 确保「初始透明」先被绘制，过渡才会真正播放。 */
+   可见性由 CSS 动画自动兜底，这里同步标记完成态即可。 */
 function crossfadeIn(node) {
-  node.classList.add('xfade');
-  requestAnimationFrame(() => requestAnimationFrame(() => node.classList.add('is-in')));
+  node.classList.add('xfade', 'is-in');
   return node;
 }
 
@@ -4122,19 +4138,38 @@ function playerbarSpotlight() {
   const bar = document.getElementById('playerbar');
   if (!bar) return;
   let timer = 0;
+  let rect = bar.getBoundingClientRect();
+  let raf = 0;
+  let px = 0;
+  let py = 0;
   const setSpot = (x, y, on) => {
     bar.style.setProperty('--spot-x', x + 'px');
     bar.style.setProperty('--spot-y', y + 'px');
     bar.classList.toggle('is-spotting', on);
   };
+  const refreshRect = () => { rect = bar.getBoundingClientRect(); };
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(refreshRect);
+    ro.observe(bar);
+  }
+  window.addEventListener('resize', refreshRect, { passive: true });
   bar.addEventListener('pointermove', (e) => {
-    const r = bar.getBoundingClientRect();
-    setSpot(e.clientX - r.left, e.clientY - r.top, true);
+    // 指针事件频率远高于屏幕刷新率，合并到一帧里写一次 CSS 变量
+    px = e.clientX - rect.left;
+    py = e.clientY - rect.top;
+    if (!raf) {
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        setSpot(px, py, true);
+      });
+    }
     clearTimeout(timer);
     timer = setTimeout(() => setSpot(-400, -400, false), 900);
   }, { passive: true });
   bar.addEventListener('pointerleave', () => {
     clearTimeout(timer);
+    cancelAnimationFrame(raf);
+    raf = 0;
     setSpot(-400, -400, false);
   }, { passive: true });
 }
@@ -4537,6 +4572,7 @@ async function showUpdateAlerts() {
 async function boot() {
   hydrateIcons();
   paintModeBadge();
+  initScrollMemory();
 
   await refreshMode();
   setInterval(refreshMode, 3000);
@@ -4601,6 +4637,7 @@ async function boot() {
         getGlow: listeningGlow,
       });
       viz.start();
+      viz.setActive($('app').classList.contains('stage-open') || $('np').classList.contains('open'));
     }
     player.applyFx(viz ? viz.energy : 0);
   });
@@ -4627,32 +4664,111 @@ async function boot() {
   ]);
   appReady = true;
   await router();
-  restoreScroll();
   // 音源更新提醒放在最后：不阻塞首屏，且此时音源脚本已初始化完成
   setTimeout(() => { showUpdateAlerts().catch(() => {}); }, 1200);
 }
 
 // 列表滚动位置记忆（列表设置 → 记住播放列表滚动位置）
 const SCROLL_KEY = 'guman.scroll.v1';
+let scrollMemory = {};
+let scrollRouteKey = '';
+let scrollY = 0;
+let scrollRaf = 0;
+let scrollWriteTimer = 0;
+let scrollRestoring = false;
+let scrollPrimed = false;
+let scrollRestoreToken = 0;
+
 function scrollMemoryKey() {
   const h = location.hash.replace(/^#\/?/, '') || 'discover';
   return h;
 }
-function saveScroll() {
-  if (!store.get('rememberScroll')) return;
-  try {
-    const m = JSON.parse(sessionStorage.getItem(SCROLL_KEY) || '{}');
-    m[scrollMemoryKey()] = $('view').scrollTop;
-    sessionStorage.setItem(SCROLL_KEY, JSON.stringify(m));
-  } catch (_) { /* ignore */ }
+
+function flushScrollMemory() {
+  try { sessionStorage.setItem(SCROLL_KEY, JSON.stringify(scrollMemory)); } catch (_) { /* ignore */ }
 }
-function restoreScroll() {
-  if (!store.get('rememberScroll')) return;
-  try {
-    const m = JSON.parse(sessionStorage.getItem(SCROLL_KEY) || '{}');
-    const y = m[scrollMemoryKey()];
-    if (typeof y === 'number' && y > 0) requestAnimationFrame(() => { $('view').scrollTop = y; });
-  } catch (_) { /* ignore */ }
+
+function scheduleScrollWrite() {
+  if (scrollWriteTimer) return;
+  // 滚动过程中只更新内存，停止滚动后再落盘，避免每次滚动都做序列化
+  scrollWriteTimer = setTimeout(() => {
+    scrollWriteTimer = 0;
+    flushScrollMemory();
+  }, 180);
+}
+
+function initScrollMemory() {
+  try { scrollMemory = JSON.parse(sessionStorage.getItem(SCROLL_KEY) || '{}') || {}; } catch (_) { scrollMemory = {}; }
+  // passive 监听 + rAF 采样：切页时不再同步读取 scrollTop 触发强制布局
+  view.addEventListener('scroll', () => {
+    // scrollRouteKey 为空表示正在切页渲染，此时的滚动都是容器被清空引起的
+    if (scrollRestoring || !scrollRouteKey || !store.get('rememberScroll') || scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = 0;
+      if (scrollRestoring || !scrollRouteKey) return;
+      scrollY = view.scrollTop;
+      scrollMemory[scrollRouteKey] = scrollY;
+      scheduleScrollWrite();
+    });
+  }, { passive: true });
+}
+
+// 路由开始：把当前滚动位置记到「旧路由」名下并冻结采样。
+// 渲染会清空容器触发 scroll=0，不冻结就会把旧位置覆盖成 0。
+function beginRouteScroll() {
+  scrollRestoreToken += 1; // 作废上一轮还没执行的恢复
+  if (scrollRaf) { cancelAnimationFrame(scrollRaf); scrollRaf = 0; }
+  if (!scrollPrimed) {
+    // 首屏还没有可记忆的位置，交给 finishRouteScroll 恢复上次退出时的位置
+    scrollPrimed = true;
+    scrollRouteKey = '';
+    view.scrollTop = 0;
+    return;
+  }
+  if (store.get('rememberScroll') && scrollRouteKey) {
+    // 正常情况下用 rAF 采样到的位置，避免同步读 scrollTop 触发整页重排；
+    // 只有滚动采样还没落地（同一帧内滚动后立刻切页）才补读一次。
+    if (scrollRaf) {
+      cancelAnimationFrame(scrollRaf);
+      scrollRaf = 0;
+      scrollY = view.scrollTop;
+    }
+    scrollMemory[scrollRouteKey] = scrollY;
+    flushScrollMemory();
+  }
+  scrollRouteKey = '';
+  scrollY = 0;
+  // 同一任务里「清空 + 重建」不会让容器真正塌陷，旧滚动位置会残留；
+  // 统一回到顶部，再由 finishRouteScroll 恢复目标路由记住的位置。
+  view.scrollTop = 0;
+}
+
+// 路由渲染完成：绑定新路由的 key，并在下一帧恢复它上次的位置
+function finishRouteScroll(token) {
+  if (token !== routeToken) return; // 已有更新的路由接管，交给它恢复
+  const restoreToken = ++scrollRestoreToken;
+  scrollRestoring = false;
+  if (!store.get('rememberScroll')) {
+    scrollRouteKey = '';
+    return;
+  }
+  const key = scrollMemoryKey();
+  scrollRouteKey = key;
+  const y = scrollMemory[key];
+  if (typeof y !== 'number' || y <= 0) {
+    scrollY = 0;
+    return;
+  }
+  scrollRestoring = true;
+  requestAnimationFrame(() => {
+    if (restoreToken !== scrollRestoreToken) return;
+    view.scrollTop = y;
+    scrollY = y;
+    // scroll 事件在本次渲染更新里派发，等它结束后再恢复采样
+    setTimeout(() => {
+      if (restoreToken === scrollRestoreToken) scrollRestoring = false;
+    }, 0);
+  });
 }
 boot();
 

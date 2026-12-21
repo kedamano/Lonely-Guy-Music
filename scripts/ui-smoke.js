@@ -75,10 +75,74 @@ function check(name, ok, detail = '') {
   // ---------- 4. 音乐馆分类 + 分页 ----------
   await page.click('.nav__item[data-route="hall"]');
   await page.waitForTimeout(400);
+  // 分类首次渲染必须在内容插入时就可见：容器不能等下一帧才恢复透明度，
+  // 否则主线程繁忙时会整块只剩背景，看起来像歌单缺失/全黑。
+  await page.evaluate(() => {
+    window.__hallFirstPaint = new Promise((resolve) => {
+      const body = document.querySelector('.hall-body');
+      if (!body) {
+        resolve({ ok: false, reason: 'missing hall body' });
+        return;
+      }
+      const started = performance.now();
+      let firstSeen = null;
+      let done = false;
+      const sample = () => {
+        if (done) return;
+        const grid = body.querySelector('.grid');
+        const card = body.querySelector('.pl-card');
+        if (grid && card) {
+          const gridOpacity = Number.parseFloat(getComputedStyle(grid).opacity || '0');
+          const cardOpacity = Number.parseFloat(getComputedStyle(card).opacity || '0');
+          const height = Math.round(card.getBoundingClientRect().height);
+          if (!firstSeen) {
+            firstSeen = {
+              at: Math.round(performance.now() - started),
+              gridOpacity,
+              cardOpacity,
+              height,
+            };
+          }
+          if (gridOpacity > 0.95 && cardOpacity > 0.05 && height > 0) {
+            done = true;
+            observer.disconnect();
+            resolve({
+              ok: true,
+              firstSeen,
+              visibleAfter: Math.round(performance.now() - started),
+              gridOpacity,
+              cardOpacity,
+              height,
+            });
+            return;
+          }
+        }
+        requestAnimationFrame(sample);
+      };
+      const observer = new MutationObserver(sample);
+      observer.observe(body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class', 'style'],
+      });
+      requestAnimationFrame(sample);
+      setTimeout(() => {
+        if (done) return;
+        done = true;
+        observer.disconnect();
+        resolve({ ok: false, reason: 'timeout', firstSeen });
+      }, 3000);
+    });
+  });
   await page.click('.cat:not(.is-active)');
+  const hallFirstPaint = await page.evaluate(() => window.__hallFirstPaint);
   await page.waitForTimeout(1500);
   const hallCards = await page.locator('.pl-card').count();
   check('音乐馆切换分类有内容', hallCards > 0, `${hallCards} 张`);
+  check('音乐馆首次结果插入即可见', hallFirstPaint.ok
+    && hallFirstPaint.firstSeen?.gridOpacity > 0.95
+    && hallFirstPaint.visibleAfter < 1000, JSON.stringify(hallFirstPaint));
   // 分页器：信息行 + 翻页按钮
   const hallPagerCount = await page.locator('.pager').count();
   const hallInfo = await page.locator('.pager__info').first().textContent().catch(() => '');

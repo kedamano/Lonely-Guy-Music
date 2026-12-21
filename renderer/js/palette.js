@@ -126,6 +126,7 @@ export async function paletteFor(url) {
 /* ---------------- 应用到界面 ---------------- */
 
 let currentToken = 0;
+let flashRaf = 0;
 
 /**
  * 把一组颜色写到 <html> 上，CSS 通过 var(--pal-*) 消费。
@@ -148,9 +149,12 @@ export function applyPalette(pal, { animate = true } = {}) {
   root.dataset.palette = 'on';
   if (animate) {
     root.classList.remove('palette-flash');
-    // 强制回流后再加，保证连续切歌时动画能重放
-    void root.offsetWidth;
-    root.classList.add('palette-flash');
+    // 下一帧再加回，保证连续切歌时动画能重放；不用 offsetWidth 强制回流
+    if (flashRaf) cancelAnimationFrame(flashRaf);
+    flashRaf = requestAnimationFrame(() => {
+      flashRaf = 0;
+      root.classList.add('palette-flash');
+    });
   }
 }
 
