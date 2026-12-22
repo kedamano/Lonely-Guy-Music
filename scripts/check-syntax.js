@@ -34,7 +34,21 @@ function walk(rel) {
 const failed = [];
 for (const rel of [...files].sort()) {
   try {
-    cp.execFileSync(process.execPath, ['--check', path.join(ROOT, rel)], { stdio: 'pipe' });
+    // renderer 下的源码是浏览器加载的 ESM；Node 对 .js 默认按 CommonJS 解析，
+    // 会漏掉「仅在 ESM 下报错」的语法错误（如可选链出现在赋值左值 `a?.b = 1`，
+    // CommonJS 解析器放过、浏览器直接 SyntaxError 整文件加载失败）。
+    // 故复制成 .mjs 再 --check，与 Chromium 的解析规则对齐。
+    if (rel.startsWith('renderer/')) {
+      const tmp = path.join(require('os').tmpdir(), `gm-syntax-${Date.now()}-${Math.random().toString(36).slice(2)}.mjs`);
+      fs.copyFileSync(path.join(ROOT, rel), tmp);
+      try {
+        cp.execFileSync(process.execPath, ['--check', tmp], { stdio: 'pipe' });
+      } finally {
+        fs.rmSync(tmp, { force: true });
+      }
+    } else {
+      cp.execFileSync(process.execPath, ['--check', path.join(ROOT, rel)], { stdio: 'pipe' });
+    }
   } catch (e) {
     failed.push({ rel, msg: String(e.stderr || e.message).trim().split('\n')[0] });
   }

@@ -1700,7 +1700,7 @@ export class SettingsView {
     if (this.qqClearBtn) this.qqClearBtn.disabled = true;
     try {
       this.stopQrPolling();
-      this.qqImgBox?.innerHTML = '';
+      if (this.qqImgBox) this.qqImgBox.innerHTML = '';
       this.setQrStatus(this.qqQrStatus, '登录态已清除，可重新扫码登录。', '');
       this.authState = await api.platformAuthClear();
       this.renderPlatformAuth();
