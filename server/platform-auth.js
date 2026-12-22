@@ -128,6 +128,14 @@ function raw() {
 
 function save(input) {
   const cred = parseCredential(input);
+  return saveCredential(cred);
+}
+
+/**
+ * 直接写入已解析好的凭证（扫码登录走这里：交换到的 uin / qm_keyst 已是干净字段，
+ * 不需要再从 Cookie 串里二次提取）。校验不通过返回 400，不落盘。
+ */
+function saveCredential(cred) {
   const err = validate(cred);
   if (err) {
     const e = new Error(err);
@@ -153,6 +161,6 @@ function clear() {
 }
 
 module.exports = {
-  init, state, save, clear, raw,
+  init, state, save, saveCredential, clear, raw,
   __test: { parseCredential, validate, mask, readAll, writeAll },
 };

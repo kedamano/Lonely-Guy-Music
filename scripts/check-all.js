@@ -20,6 +20,7 @@ const CHECKS = [
   ['source-alert-check.js', []],
   ['source-order-check.js', []],
   ['lyrics-formats-check.js', []],
+  ['lyrics-fallback-check.js', []],
   ['karaoke-check.js', []],
   ['ttml-check.js', []],
   ['lx-url-validate-check.js', []],

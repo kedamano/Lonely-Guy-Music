@@ -851,50 +851,34 @@ export class SettingsView {
     proxySec.appendChild(this.proxyStatus);
     wrap.appendChild(proxySec);
 
-    /* ---------- QQ 音乐登录态（替代手填 platform-auth.json） ---------- */
+    /* ---------- QQ 音乐登录（扫码，与网易云同款交互） ---------- */
     const qqSec = this.section(
-      'QQ 音乐登录态',
-      'QQ 原生取链需要账号凭证。在浏览器登录 y.qq.com 后复制 Cookie 粘贴到下面，会自动提取 uin 与 qm_keyst；凭证只保存在本机用户目录，保存后立即生效，无需重启。',
+      'QQ 音乐登录',
+      'QQ 原生取链需要账号登录态。扫下方二维码即可，与网易云账号互不影响、可同时在线；凭证只保存在本机用户目录，扫码确认后立即生效，无需重启。',
     );
     this.qqStatus = el('div', { class: 'settings__desc settings__proxystatus', text: '读取中…' });
     qqSec.appendChild(this.qqStatus);
 
-    this.qqCookieInput = el('textarea', {
-      class: 'settings__input qqauth__textarea', rows: '3', spellcheck: 'false',
-      placeholder: '粘贴整段 Cookie：uin=o0123456; qm_keyst=xxxxxxxx; …',
-      'aria-label': 'QQ 音乐整段 Cookie',
-    });
-    qqSec.appendChild(el('div', { class: 'qqauth__field' }, [
-      el('span', { class: 'settings__item-label', text: '整段 Cookie（推荐）' }),
-      this.qqCookieInput,
-      el('span', { class: 'settings__item-desc', text: '浏览器登录 y.qq.com → F12 → 应用/存储 → Cookies → 复制整段 Cookie；也可直接贴 platform-auth.json 的内容。' }),
+    this.qqImgBox = el('div', { class: 'qr__img' }, [el('span', { class: 'spinner' })]);
+    this.qqQrStatus = el('div', { class: 'qr__status is-wait', text: '正在生成二维码…' });
+    qqSec.appendChild(el('div', { class: 'qr' }, [
+      this.qqImgBox,
+      this.qqQrStatus,
+      el('div', { class: 'qr__hint', text: '打开 QQ 音乐 App → 我的 → 右上角扫码，确认后自动登录。' }),
     ]));
 
-    this.qqUinInput = el('input', {
-      class: 'settings__input', type: 'text', spellcheck: 'false', autocomplete: 'off',
-      placeholder: 'uin（QQ 号，纯数字）', 'aria-label': 'QQ uin',
-    });
-    this.qqKeyInput = el('input', {
-      class: 'settings__input', type: 'password', spellcheck: 'false', autocomplete: 'off',
-      placeholder: 'qm_keyst', 'aria-label': 'QQ qm_keyst',
-    });
-    qqSec.appendChild(el('div', { class: 'qqauth__field' }, [
-      el('span', { class: 'settings__item-label', text: '或手动填写两个字段' }),
-      el('div', { class: 'settings__addrow' }, [this.qqUinInput, this.qqKeyInput]),
-    ]));
-
-    this.qqSaveBtn = el('button', {
-      class: 'btn btn--primary', onclick: () => this.onSavePlatformAuth(),
-    }, [icon('check'), '保存并生效']);
+    this.qqRefreshBtn = el('button', {
+      class: 'btn', onclick: () => this.loadQr(),
+    }, [icon('refresh'), '重新生成']);
     this.qqClearBtn = el('button', {
       class: 'btn', onclick: () => this.onClearPlatformAuth(),
     }, [icon('trash'), '清除登录态']);
     qqSec.appendChild(el('div', { class: 'settings__item-ctrl settings__actions' }, [
-      this.qqSaveBtn, this.qqClearBtn,
+      this.qqRefreshBtn, this.qqClearBtn,
     ]));
     qqSec.appendChild(el('p', {
       class: 'settings__item-desc',
-      text: '未配置时 QQ 曲目会自动走跨源兜底（找酷狗同曲）；配置后才尝试 QQ 原生音质。凭证不会发送到界面层以外的任何地方。',
+      text: '未登录时 QQ 曲目会自动走跨源兜底（找酷狗同曲）；登录后才尝试 QQ 原生音质。凭证不会发送到界面层以外的任何地方。',
     }));
     wrap.appendChild(qqSec);
 
@@ -1673,6 +1657,22 @@ export class SettingsView {
   }
 
   /* ---------- 平台登录态（QQ 音乐） ---------- */
+  qqQrToken = '';
+  qqQrCtx = '';
+  qqPollTimer = null;
+
+  setQrStatus(node, text, cls = '') {
+    if (!node) return;
+    node.className = 'qr__status ' + cls;
+    node.textContent = text;
+  }
+
+  stopQrPolling() {
+    if (this.qqPollTimer) { clearInterval(this.qqPollTimer); this.qqPollTimer = null; }
+    this.qqQrToken = '';
+    this.qqQrCtx = '';
+  }
+
   async loadPlatformAuth() {
     try {
       this.authState = await api.platformAuth();
@@ -1680,6 +1680,7 @@ export class SettingsView {
       this.authState = { tx: { configured: false, uin: '', updatedAt: 0 } };
     }
     this.renderPlatformAuth();
+    this.loadQr();
   }
 
   renderPlatformAuth() {
@@ -1687,46 +1688,21 @@ export class SettingsView {
     const tx = (this.authState && this.authState.tx) || {};
     if (tx.configured) {
       const at = tx.updatedAt ? new Date(tx.updatedAt).toLocaleString() : '未知时间';
-      this.qqStatus.textContent = `当前状态：已配置 · uin ${tx.uin || '****'} · 更新于 ${at}。QQ 曲目将优先取原生音质。`;
+      this.qqStatus.textContent = `当前状态：已登录 · uin ${tx.uin || '****'} · 更新于 ${at}。QQ 曲目将优先取原生音质。`;
       this.qqStatus.classList.add('is-ok');
     } else {
-      this.qqStatus.textContent = '当前状态：未配置 · QQ 曲目暂走跨源兜底（找酷狗同曲）。';
+      this.qqStatus.textContent = '当前状态：未登录 · QQ 曲目暂走跨源兜底（找酷狗同曲）。';
       this.qqStatus.classList.remove('is-ok');
-    }
-  }
-
-  clearAuthInputs() {
-    ['qqCookieInput', 'qqUinInput', 'qqKeyInput'].forEach((k) => {
-      if (this[k]) this[k].value = '';
-    });
-  }
-
-  async onSavePlatformAuth() {
-    const cookie = (this.qqCookieInput?.value || '').trim();
-    const uin = (this.qqUinInput?.value || '').trim();
-    const qmKeyst = (this.qqKeyInput?.value || '').trim();
-    if (!cookie && !(uin && qmKeyst)) {
-      return this.onToast('请粘贴整段 Cookie，或分别填写 uin 与 qm_keyst', 4000, 'error');
-    }
-    if (this.qqSaveBtn) this.qqSaveBtn.disabled = true;
-    try {
-      this.authState = await api.platformAuthSave({ cookie, uin, qmKeyst });
-      this.clearAuthInputs(); // 凭证不留在输入框的 DOM 里
-      this.renderPlatformAuth();
-      this.refreshLang();
-      this.onToast('QQ 登录态已保存，播放时立即生效');
-    } catch (e) {
-      this.onToast('保存失败：' + (e.message || '接口不可用'), 4500, 'error');
-    } finally {
-      if (this.qqSaveBtn) this.qqSaveBtn.disabled = false;
     }
   }
 
   async onClearPlatformAuth() {
     if (this.qqClearBtn) this.qqClearBtn.disabled = true;
     try {
+      this.stopQrPolling();
+      this.qqImgBox?.innerHTML = '';
+      this.setQrStatus(this.qqQrStatus, '登录态已清除，可重新扫码登录。', '');
       this.authState = await api.platformAuthClear();
-      this.clearAuthInputs();
       this.renderPlatformAuth();
       this.refreshLang();
       this.onToast('已清除 QQ 登录态，恢复跨源兜底');
@@ -1735,6 +1711,57 @@ export class SettingsView {
     } finally {
       if (this.qqClearBtn) this.qqClearBtn.disabled = false;
     }
+  }
+
+  async loadQr() {
+    this.stopQrPolling();
+    if (!this.qqImgBox) return;
+    this.qqImgBox.innerHTML = '';
+    this.qqImgBox.appendChild(el('span', { class: 'spinner' }));
+    this.setQrStatus(this.qqQrStatus, '正在生成二维码…', 'is-wait');
+    try {
+      const d = await api.qqQrStart();
+      if (!d?.qrToken) throw new Error('未取得二维码令牌');
+      this.qqImgBox.innerHTML = '';
+      this.qqImgBox.appendChild(el('img', { src: d.qrimg, alt: 'QQ 登录二维码' }));
+      this.qqQrToken = d.qrToken;
+      this.qqQrCtx = d.__context__ || '';
+      this.setQrStatus(this.qqQrStatus, '等待扫码 · 请用 QQ 音乐 App 扫二维码', 'is-wait');
+      this.qqPollTimer = setInterval(() => this.pollQr(), 2000);
+    } catch (e) {
+      this.qqImgBox.innerHTML = '';
+      this.setQrStatus(this.qqQrStatus, e.message || '二维码生成失败', '');
+      this.qqImgBox.appendChild(el('button', {
+        class: 'btn btn--small',
+        text: '重新生成',
+        onclick: () => this.loadQr(),
+      }));
+    }
+  }
+
+  async pollQr() {
+    if (!this.qqQrToken) return;
+    let d;
+    try {
+      d = await api.qqQrCheck(this.qqQrToken, this.qqQrCtx);
+    } catch (e) {
+      this.setQrStatus(this.qqQrStatus, e.message || '登录状态查询失败', '');
+      return;
+    }
+    if (d?.loggedIn) {
+      this.stopQrPolling();
+      this.setQrStatus(this.qqQrStatus, '登录成功', 'is-ok');
+      this.authState = await api.platformAuth();
+      this.renderPlatformAuth();
+      this.refreshLang();
+      this.onToast('QQ 登录成功，播放时立即生效');
+      return;
+    }
+    if (d?.status === 'QR_EXPIRED' || d?.status === 'QR_FAIL') {
+      this.loadQr(); // 过期自动换码，用户不用手动重试
+      return;
+    }
+    this.setQrStatus(this.qqQrStatus, d?.text || '等待扫码…', d?.cls || 'is-wait');
   }
 
   async onImportFile() {

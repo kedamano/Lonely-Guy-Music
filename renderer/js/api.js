@@ -166,6 +166,9 @@ export const api = {
   clearCache: () => post('/cache/clear', {}),
   songUrl: (id) => request('/song/url', { id }),
   lyric: (id) => memo('lyric:' + id, () => request('/lyric', { id }), 10 * 60 * 1000),
+  // 歌词统一兜底入口：后端按 原生→音源→备选来源→同曲搜索 逐级取，永不抛错，
+  // 返回 { ok, lyric, tlyric, romalrc, source, ... }；失败时 ok:false 并带 reason。
+  lyricResolve: (payload) => post('/lyric', payload, 20000),
   // 歌词译文兜底：key 只存后端，渲染层拿不到
   translateState: () => dataOf(request('/translate/state')),
   translateSave: (payload) => post('/translate/config', payload),
@@ -265,7 +268,8 @@ export const api = {
   reorderSources: (ids) => post('/sources/reorder', { ids }),
   // 平台登录态（QQ 音乐）：只回掩码状态，凭证不出后端
   platformAuth: () => dataOf(request('/platform/auth')),
-  platformAuthSave: (payload) => post('/platform/auth', payload),
+  qqQrStart: () => dataOf(request('/platform/auth/qr/start')),
+  qqQrCheck: (qrToken, __context__) => post('/platform/auth/qr/check', { qrToken, __context__ }),
   platformAuthClear: () => post('/platform/auth/clear', {}),
   resolveMusicUrl: (sourcePlatform, musicInfo, quality, sourceId, skipSourceId) =>
     post('/sources/resolve', { sourcePlatform, musicInfo, quality, sourceId, skipSourceId }, 20000),

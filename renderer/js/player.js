@@ -496,46 +496,30 @@ export class Player {
       } catch (_) { /* 模板为空 / 取回失败：落回常规歌词 */ }
     }
     if (track.source !== 'local') {
-      const platform = track.platform || 'wy';
       try {
-        if (platform !== 'wy') {
-          // 非网易云平台：歌词只能问音源要。没启用音源时不发请求，
-          // 否则后端没有该路由会回 404，浏览器控制台会留下红色报错。
-          if (await api.hasEnabledSources()) {
-            const r = await api.sourceLyric(platform, track.musicInfo);
-            if (token !== this._token) return;
-            const lr = r && r.lyric;
-            const raw = typeof lr === 'string' ? lr : lr && lr.lyric;
-            const parsed = await parseLyricAuto(raw);
-            lines = parsed.lines;
-            this.lyricFormat = parsed.format;
-            attachRomanization(lines);
-            // 音源脚本常把官方译文放在同一次返回里（顶层 tlyric 或 lyric.tlyric），
-            // 有就顺带对齐；音源没给时仍由用户点「翻译这首歌」走 AI 兜底。
-            const sourceTrans = (lr && typeof lr === 'object' && lr.tlyric)
-              || (r && r.tlyric)
-              || '';
-            if (attachTranslation(lines, sourceTrans).some((l) => l.trans)) {
-              this.lyricTransFrom = 'source';
-            }
-          }
-        } else {
-          const r = await api.lyric(track.id);
-          if (token !== this._token) return;
-          // 优先平台逐字歌词：yrc（高精度）→ klyric（KRC 形状）→ 普通 lrc
-          const wordLyric = (r.yrc && r.yrc.lyric)
-            || (r.klyric && r.klyric.lyric)
-            || (r.lrc && r.lrc.lyric);
-          const parsed = await parseLyricAuto(wordLyric);
+        // 统一走后端歌词兜底链：平台原生 → 自定义音源 → 备选来源 → 严格同曲搜索。
+        // 后端逐级校验，空结果不算命中，避免「歌能播但歌词空」。
+        const r = await api.lyricResolve({
+          platform: track.platform || 'wy',
+          id: track.id,
+          musicInfo: track.musicInfo,
+          name: track.name,
+          artist: track.artist,
+          duration: track.duration,
+          sources: track.sources,
+        });
+        if (token !== this._token) return;
+        if (r && r.ok && r.lyric) {
+          const parsed = await parseLyricAuto(r.lyric);
           lines = parsed.lines;
           this.lyricFormat = parsed.format;
           // 平台自带罗马音（日语歌常见）优先按时间轴对齐；缺行再用本地假名转写兜底
-          const platformRoman = r.romalrc && r.romalrc.lyric;
+          const platformRoman = r.romalrc;
           if (!platformRoman || !attachTranslation(lines, platformRoman, 'roman').some((l) => l.roman)) {
             attachRomanization(lines);
           }
-          if (attachTranslation(lines, r.tlyric && r.tlyric.lyric).some((l) => l.trans)) {
-            this.lyricTransFrom = 'cloud';
+          if (attachTranslation(lines, r.tlyric).some((l) => l.trans)) {
+            this.lyricTransFrom = r.source === 'source' ? 'source' : 'cloud';
           }
         }
       } catch (_) { lines = []; }

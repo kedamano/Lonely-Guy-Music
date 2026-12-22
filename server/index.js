@@ -17,12 +17,14 @@ const { Readable } = require('stream');
 const mock = require('./mock');
 const sourceManager = require('./source-manager');
 const ttml = require('./ttml');
+const lyricsFallback = require('./lyrics-fallback');
 const account = require('./account');
 const library = require('./library');
 const translate = require('./translate');
 const platformSearch = require('./platform-search');
 const platformAggregate = require('./platform-aggregate');
 const platformUrl = require('./platform-url');
+const qqAccount = require('./qq-account');
 const ncmClient = require('./ncm-client');
 const healthProbe = require('./health-probe');
 const download = require('./download');
@@ -217,6 +219,32 @@ app.post('/api/sources/action', async (req, res) => {
   }
 });
 
+// 歌词统一兜底入口：平台原生 → 自定义音源 → 备选来源 → 严格同曲搜索。
+// 「歌能播但歌词空」的根因是首条链路先返回空结果（音源 { lyric:'' } 被当成成功、
+// 非网易云只问音源而音源未实现 lyric），这里每一级都先校验，空结果不算命中。
+app.post('/api/lyric', async (req, res) => {
+  try {
+    const b = req.body || {};
+    let sources = b.sources;
+    if (typeof sources === 'string') {
+      try { sources = JSON.parse(sources) || []; } catch (_) { sources = []; }
+    }
+    const result = await lyricsFallback.resolveLyric({
+      platform: b.platform,
+      id: b.id,
+      musicInfo: b.musicInfo,
+      name: b.name,
+      artist: b.artist,
+      duration: b.duration,
+      sources: Array.isArray(sources) ? sources : [],
+      force: !!b.force,
+    });
+    res.json({ code: 0, data: result });
+  } catch (e) {
+    res.status(404).json({ code: 404, msg: e.message });
+  }
+});
+
 // TTML 逐字歌词：模板由用户自备（含 {id}），后端只负责取回与 6h 缓存
 app.get('/api/lyric/ttml', async (req, res) => {
   const { id } = req.query;
@@ -336,22 +364,34 @@ app.post('/api/platform/health/config', (req, res) => {
 });
 
 // ============== 平台登录态（QQ 音乐）：设置页填写，凭证只落后端 ==============
-// 只回掩码状态；qm_keyst 永远不出后端。写文件后取链层下次 readAuth() 立即生效。
+// QQ 音乐扫码登录：凭证只回掩码状态，qm_keyst 永远不出后端；登录态写文件后取链层下次 readAuth() 立即生效
 app.get('/api/platform/auth', (_req, res) => {
-  res.json({ code: 0, data: platformAuth.state(), online });
+  res.json({ code: 0, data: qqAccount.state(), online });
 });
 
-app.post('/api/platform/auth', (req, res) => {
+// 生成 QQ 扫码二维码（与网易云同款交互：后端渲染成 dataURL 直接回图）
+app.get('/api/platform/auth/qr/start', async (_req, res) => {
   try {
-    res.json({ code: 0, data: platformAuth.save(req.body || {}), online });
+    res.json({ code: 0, data: await qqAccount.qrStart() });
   } catch (e) {
-    res.status(e.status || 400).json({ code: e.status || 400, msg: e.message });
+    res.status(400).json({ code: 400, msg: e.message || 'QQ 二维码生成失败' });
+  }
+});
+
+// 前端每 2s 轮询一次；扫码成功后后端完成 code→Cookie 交换并落盘
+app.post('/api/platform/auth/qr/check', async (req, res) => {
+  try {
+    const { qrToken, __context__ } = req.body || {};
+    if (!qrToken) throw new Error('缺少二维码令牌');
+    res.json({ code: 0, data: await qqAccount.qrCheck(String(qrToken), String(__context__ || '')) });
+  } catch (e) {
+    res.status(400).json({ code: 400, msg: e.message || 'QQ 扫码状态查询失败' });
   }
 });
 
 app.post('/api/platform/auth/clear', (_req, res) => {
   try {
-    res.json({ code: 0, data: platformAuth.clear(), online });
+    res.json({ code: 0, data: qqAccount.clear(), online });
   } catch (e) {
     res.status(500).json({ code: 500, msg: e.message });
   }

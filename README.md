@@ -300,7 +300,8 @@ server/
   platform-search.js  单平台搜索门面：统一后处理 + 5 分钟缓存（QQ / 酷狗 / 酷我 / 咪咕）
   platform-aggregate.js 聚合搜索：多平台并发召回、合并为一首、备选来源、聚合缓存
   platform-url.js     取链编排：原生直链 + 聚合备选 + 网易云 / 酷我 / 酷狗兜底 + 校验与缓存
-  platform-auth.js    QQ 音乐 Cookie / uin / qm_keyst 本机凭证
+  platform-auth.js    QQ 音乐 uin / qm_keyst 本机凭证（扫码登录落盘）
+  qq-account.js       QQ 音乐扫码登录：graph.qq.com 建码 / 轮询 / code 换 Cookie
   health-probe.js     平台健康主动探测与故障记录
   ttml.js             TTML 模板校验、取词与 6 小时缓存
   ffmpeg.js           可选 FFmpeg faststart 重排（不转码）
@@ -406,7 +407,7 @@ QQ / 酷狗 / 酷我 / 咪咕曲目的播放地址不强依赖网易云，也不
 | 顺序 | 环节 | 说明 |
 | --- | --- | --- |
 | 1 | 洛雪音源 | 用户启用了支持该平台的音源时优先，能给出 FLAC / 320K |
-| 2 | 平台原生 | 酷狗移动端 `playInfo`、酷我 `anti.s` 匿名即可取到完整直链；QQ 在「设置 → QQ 音乐登录态」粘贴 Cookie 后走官方 `vkey`；网易云走本地 NCM |
+| 2 | 平台原生 | 酷狗移动端 `playInfo`、酷我 `anti.s` 匿名即可取到完整直链；QQ 在「设置 → QQ 音乐登录」扫码登录后走官方 `vkey`；网易云走本地 NCM |
 | 3 | 聚合备选 | 聚合结果行内自带 `sources[]`，当前平台不成功时按相关度依次尝试其他平台的同一首（每一条都经过校验） |
 | 4 | 跨平台兜底 | 按「歌名 + 歌手 + 时长」依次到网易云、酷我、酷狗检索同一首播放 |
 
@@ -417,7 +418,7 @@ QQ / 酷狗 / 酷我 / 咪咕曲目的播放地址不强依赖网易云，也不
 **已知限制**：
 
 - 免费收录以 128K 为主；VIP 曲目（如周杰伦原版）通常只有翻唱或其他收录版本可播；
-- QQ 原生音质需提供已登录账号的 Cookie（设置 → QQ 音乐登录态，粘贴整段 Cookie 自动提取）；凭证只落本机 `userData/platform-auth.json`，过期后需重新粘贴；
+- QQ 原生音质需扫码登录账号（设置 → QQ 音乐登录，与网易云同款扫码，两个账号可同时在线）；凭证只落本机 `userData/platform-auth.json`，过期后重新扫码即可；
 - 云端歌单的增删改依赖网易云在线接口与登录态，离线模式下云歌单仍可浏览已缓存内容，但写操作会被拦截并提示。
 
 ---
@@ -438,7 +439,7 @@ node scripts/version-check.js     # 5 项版本号契约（主进程 / 渲染层
 node scripts/source-search-check.js # 23 项音源搜索（并行回退 + 能力查询 + 汽水）
 node scripts/lx-url-validate-check.js # 10 项音源取链 URL 校验（坏链拦截 + 换源兜底 + 负缓存）
 node scripts/sound-sources-check.js # 17 项默认音源（页面解析 + 自动导入幂等 + 地址变更更新）
-node scripts/platform-auth-check.js # 47 项平台登录态（Cookie 解析 + 原子落盘 + 凭证不外泄 + 前后端接线）
+node scripts/platform-auth-check.js # 53 项平台登录态（扫码建码/轮询接线 + 原子落盘 + 凭证不外泄 + 前后端契约）
 node scripts/cloud-playlist-check.js # 47 项云端歌单编辑（NCM 写接口契约 + 缓存失效 + UI 接线）
 node scripts/np-overlay-check.js # 26 项详情页隔离（不透明底色 + 层叠层级 + 淡入不露底 + 队列 / 迷你模式不回归）
 GUMAN_NP_URL=http://127.0.0.1:3000/ node scripts/np-overlay-check.js # 另加 7 项真实 Chromium 命中测试
@@ -485,7 +486,7 @@ node scripts/cache-e2e.js         # 7 项真机存储区验证（需图形界面
 - [x] **平台健康主动探测**：定时探测各平台搜索 / 取链可用性并持久化，首屏横幅提示「哪个平台从何时开始不可用」，设置页可看状态 / 故障记录、手动立即检测
 - [x] **音源取链 URL 校验与自动兜底**：取链结果做内容探测，死链 / 过期链自动切下一音源，全失败转交原生 + 跨平台兜底；播放失败自动换源重试一次
 - [x] **默认音源出厂内置 + 洛雪列表定时探测**：首次启动自动导入六音 / LX 官方 / Flower / Huibq / JuheApi 五个社区音源并启用，定时探测 lxmusic.ijinshan.com 音源列表页同步最新地址，设置页可手动立即更新
-- [x] **歌单双向编辑 + QQ 登录 UI**：客户端内新建 / 重命名 / 删除云端歌单，云端歌单加歌与移出歌曲，改动实时写回网易云账号；设置页粘贴 QQ Cookie 自动提取 `uin` / `qm_keyst`，保存即生效，不再需要手改 `platform-auth.json`
+- [x] **歌单双向编辑 + QQ 登录 UI**：客户端内新建 / 重命名 / 删除云端歌单，云端歌单加歌与移出歌曲，改动实时写回网易云账号；设置页扫码登录 QQ 音乐（与网易云同款交互，两个账号可同时在线），扫码确认后自动提取 `uin` / `qm_keyst` 落盘生效，不再需要手改 `platform-auth.json`
 - [x] **全站 UI 改版**：统一的 hero 区块、卡片与骨架屏节奏，生产 / 播放队列 / 设置全部对齐同一套间距与层级，深色底不再有半透明糊底
 - [x] **托盘菜单重做**：自绘单色图标替代 emoji，播放 / 暂停随播放状态换图标，菜单项与播放器共用一条 IPC 通路，迷你模式与显示 / 隐藏分离
 - [x] **歌手 / 专辑详情页**：歌手页（头像 + 简介 + 热门歌曲 + 全部专辑）与专辑页（封面 + 发行信息 + 整轨列表），都可一键播放全部 / 加入队列

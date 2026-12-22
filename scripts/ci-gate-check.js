@@ -43,6 +43,7 @@ const NODE_ONLY = [
   'proxy-check.js', 'platform-search-check.js', 'platform-url-check.js',
   'source-search-check.js', 'source-vars-check.js', 'source-alert-check.js',
   'source-order-check.js', 'lyrics-formats-check.js', 'karaoke-check.js',
+  'lyrics-fallback-check.js',
   'ttml-check.js', 'lx-url-validate-check.js', 'sound-sources-check.js',
   'version-check.js', 'platform-auth-check.js', 'cloud-playlist-check.js',
   'np-overlay-check.js', 'signing-check.js', 'ci-gate-check.js',
