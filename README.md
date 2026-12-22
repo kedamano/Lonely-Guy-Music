@@ -14,11 +14,11 @@
 <p align="center">Windows · macOS · Linux · 简体中文 / 繁體中文 / English · 开源免费</p>
 
 <p align="center">
-  <a href="https://github.com/kedamano/Lonely-Guy-Music/releases"><img src="https://img.shields.io/badge/version-1.9.1-7c8cff?style=flat-square" alt="Version"></a>
+  <a href="https://github.com/kedamano/Lonely-Guy-Music/releases"><img src="https://img.shields.io/badge/version-1.9.2-7c8cff?style=flat-square" alt="Version"></a>
   <a href="https://www.electronjs.org/"><img src="https://img.shields.io/badge/Electron-44-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron"></a>
   <a href="https://github.com/kedamano/Lonely-Guy-Music/releases"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8957e5?style=flat-square" alt="Platform"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-c9d1d9?style=flat-square" alt="License"></a>
-  <a href="#-测试与发版门禁"><img src="https://img.shields.io/badge/release%20gates-31%20passing-3fb950?style=flat-square" alt="Release gates"></a>
+  <a href="#-测试与发版门禁"><img src="https://img.shields.io/badge/release%20gates-32%20passing-3fb950?style=flat-square" alt="Release gates"></a>
   <a href="#-快速开始"><img src="https://img.shields.io/badge/i18n-简体%20%7C%20繁體%20%7C%20EN-7c8cff?style=flat-square" alt="i18n"></a>
 </p>
 
