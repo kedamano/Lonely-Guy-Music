@@ -1748,6 +1748,8 @@ export class SettingsView {
       this.setQrStatus(this.qqQrStatus, e.message || '登录状态查询失败', '');
       return;
     }
+    // __context__ 必须逐次链式轮换：不更新则下次轮询带着过期会话，扫码成功也检测不到结果
+    if (d?.__context__) this.qqQrCtx = d.__context__;
     if (d?.loggedIn) {
       this.stopQrPolling();
       this.setQrStatus(this.qqQrStatus, '登录成功', 'is-ok');

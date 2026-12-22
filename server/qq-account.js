@@ -31,12 +31,14 @@ function newUuid() {
   return crypto.randomUUID().replace(/-/g, '');
 }
 
+let _connUuid = '';
+function connUuid() { if (!_connUuid) _connUuid = newUuid(); return _connUuid; }
 function headers() {
   return {
     'Content-Type': 'application/json',
     'User-Agent': DESKTOP_UA,
     'Referer': 'https://graph.qq.com/connect/',
-    'x-connect-uuid': newUuid(),
+    'x-connect-uuid': connUuid(),
     'x-connect-locale': '2052',
   };
 }
@@ -133,7 +135,7 @@ async function exchangeCode(redirectUri) {
       'User-Agent': DESKTOP_UA,
       Referer: redirectUri,
       Origin: 'https://y.qq.com',
-      'Content-Type': 'application/x-www-form-urlencoded',
+      'Content-Type': 'application/json',
       Cookie: cookieHeader(),
     },
     body: JSON.stringify({
