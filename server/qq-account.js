@@ -14,17 +14,22 @@
  * platform-auth.json，无需用户手动粘贴 Cookie。
  *
  * 流程：
- *  1. qrStart  启动 Playwright 浏览器（headless: false），打开 y.qq.com，点「登录」，
- *     让官方扫码二维码显示在弹出的浏览器窗口里；返回 qrToken，供前端轮询用。
- *  2. qrCheck  使用同一个浏览器实例，轮询 y.qq.com 域下的 Cookie；一旦出现
- *     uin + qm_keyst，即解析并落盘，返回 LOGIN_SUCCESS，随后关闭浏览器。
+ *  1. qrStart  弹出一个浏览器窗口打开 y.qq.com，点「登录」，让官方扫码二维码显示在
+ *     窗口里；返回 qrToken，供前端轮询用。
+ *  2. qrCheck  复用同一个窗口，轮询 qq.com 域下的 Cookie；一旦出现
+ *     uin + qm_keyst，即解析并落盘，返回 LOGIN_SUCCESS，随后关闭窗口。
+ *
+ * 浏览器承载：
+ *  - 主进程里优先用 Electron 自带的 BrowserWindow（独立 persist 分区，扫码后
+ *    下次登录无需重复扫码）。这样安装包不需要携带 Playwright 及其浏览器内核。
+ *  - 独立跑 `npm run server`（纯 Node，无 Electron）时回退到 Playwright；该依赖
+ *    是 devDependency，缺失时给出可读提示而不是让整个后端启动失败。
  *
  * 凭证不回传渲染层：state() 只给是否登录 + uin 掩码 + 更新时间。
  * 与网易云账号完全独立，两套登录态互不干扰，可同时在线。
  */
 
 const crypto = require('crypto');
-const { chromium } = require('playwright');
 const platformAuth = require('./platform-auth');
 
 const APP_ID = 100497308;
@@ -37,12 +42,79 @@ let _context = null;
 let _page = null;
 let _qrToken = '';
 
+// Electron 承载：独立的持久化分区，扫码一次后 Cookie 留在本机
+let _win = null;
+let _winClosed = false;
+let _winSession = null;
+
+const LOGIN_PARTITION = 'persist:guman-qq-login';
+
+/** 运行在 Electron 主进程时返回 electron 模块，纯 Node 环境返回 null */
+function electronApi() {
+  if (!process.versions.electron) return null;
+  try {
+    const e = require('electron');
+    return e && e.BrowserWindow ? e : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/** 懒加载 Playwright：仅纯 Node 调试环境需要，打包产物里不存在 */
+function loadPlaywright() {
+  try {
+    return require('playwright');
+  } catch (_) {
+    throw new Error('当前环境缺少浏览器组件，无法打开 QQ 登录窗口');
+  }
+}
+
 function newUuid() {
   return crypto.randomUUID().replace(/-/g, '');
 }
 
-async function ensureBrowser() {
+async function ensureElectronWindow(BrowserWindow) {
+  if (_win && !_win.isDestroyed()) return;
+  _winClosed = false;
+  _win = new BrowserWindow({
+    width: 1100,
+    height: 820,
+    minWidth: 900,
+    minHeight: 640,
+    title: 'QQ 音乐登录',
+    autoHideMenuBar: true,
+    backgroundColor: '#ffffff',
+    show: false,
+    webPreferences: {
+      partition: LOGIN_PARTITION,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  _winSession = _win.webContents.session;
+  _win.setMenuBarVisibility(false);
+  _win.once('ready-to-show', () => { if (_win && !_win.isDestroyed()) _win.show(); });
+  _win.on('closed', () => {
+    _win = null;
+    _winClosed = true;
+  });
+  // 登录页里的外链一律留在窗口内，避免把系统浏览器拉起来打断扫码
+  _win.webContents.setWindowOpenHandler(() => ({ action: 'allow' }));
+
+  await _win.loadURL('https://y.qq.com/');
+  // 点击登录按钮，弹出官方登录弹窗（含二维码，回调地址为官方已注册的 wx_redirect.html）
+  try {
+    await _win.webContents.executeJavaScript(
+      `(() => { const el = document.querySelector('.top_login__link'); if (el) { el.click(); return true; } return false; })()`,
+      true,
+    );
+  } catch (_) { /* 点击失败也不阻断，用户可在窗口里手动点「登录」 */ }
+}
+
+async function ensurePlaywrightBrowser() {
   if (_browser) return;
+  const { chromium } = loadPlaywright();
   _browser = await chromium.launch({ headless: false });
   _context = await _browser.newContext({
     userAgent: DESKTOP_UA,
@@ -51,12 +123,28 @@ async function ensureBrowser() {
   _page = await _context.newPage();
   await _page.goto('https://y.qq.com/', { waitUntil: 'domcontentloaded', timeout: 30000 });
   await _page.waitForTimeout(2500);
-  // 点击登录按钮，弹出官方登录弹窗（含二维码，回调地址为官方已注册的 wx_redirect.html）
   try {
     await _page.locator('.top_login__link').first().click({ timeout: 5000 });
-  } catch (_) { /* 点击失败也不阻断，用户可在弹出窗口里手动点「登录」 */ }
+  } catch (_) { /* 同上 */ }
   await _page.waitForTimeout(2500);
+}
+
+async function ensureBrowser() {
+  if ((_win && !_win.isDestroyed()) || _browser) return;
+  const electron = electronApi();
+  if (electron) await ensureElectronWindow(electron.BrowserWindow);
+  else await ensurePlaywrightBrowser();
   _qrToken = newUuid();
+}
+
+/** 读取当前登录窗口所有 qq.com 域的 Cookie */
+async function currentCookies() {
+  if (_win && !_win.isDestroyed()) {
+    const all = await _winSession.cookies.get({});
+    return all.filter((c) => /(^|\.)qq\.com$/i.test(String(c.domain || '')));
+  }
+  if (_context) return _context.cookies('https://y.qq.com/');
+  return [];
 }
 
 /** 从 y.qq.com 域 Cookie 里挑出取链需要的字段 */
@@ -86,19 +174,27 @@ async function qrStart() {
 
 /** 轮询扫码结果：检查浏览器 Cookie 是否已有登录态 */
 async function qrCheck(qrToken, ctx) {
-  if (!_page) {
+  const hasWindow = (_win && !_win.isDestroyed()) || !!_context;
+  if (!hasWindow) {
+    if (_winClosed) {
+      return { status: 'QR_CLOSED', text: '登录窗口已关闭', cls: '', loggedIn: false, __context__: '' };
+    }
     return { status: 'QR_WAITING', text: '等待浏览器启动…', cls: 'is-wait', loggedIn: false, __context__: '' };
   }
-  const cookies = await _context.cookies('https://y.qq.com/');
+  let cookies = [];
+  try {
+    cookies = await currentCookies();
+  } catch (_) {
+    return { status: 'QR_WAITING', text: '等待扫码 · 请在登录窗口中完成确认', cls: 'is-wait', loggedIn: false, __context__: '' };
+  }
   const cred = pickTxFromCookies(cookies);
   if (cred) {
     platformAuth.saveCredential(cred);
-    // 登录成功，凭证已落盘，关闭浏览器
-    try { await _browser.close(); } catch (_) { /* */ }
-    _browser = null; _context = null; _page = null;
+    // 登录成功，凭证已落盘，关闭登录窗口
+    await closeBrowser();
     return { status: 'LOGIN_SUCCESS', text: '登录成功', cls: 'is-ok', loggedIn: true, __context__: '' };
   }
-  return { status: 'QR_WAITING', text: '等待扫码 · 请在浏览器窗口中完成确认', cls: 'is-wait', loggedIn: false, __context__: '' };
+  return { status: 'QR_WAITING', text: '等待扫码 · 请在登录窗口中完成确认', cls: 'is-wait', loggedIn: false, __context__: '' };
 }
 
 /** 给渲染层的视图：不含任何凭证 */
@@ -106,16 +202,25 @@ function state() {
   return platformAuth.state();
 }
 
-function clear() {
-  // 清理浏览器实例
+/** 关闭登录窗口（成功登录 / 用户取消 / 退出应用都要调用，否则窗口会残留） */
+async function closeBrowser() {
+  if (_win && !_win.isDestroyed()) {
+    try { _win.destroy(); } catch (_) { /* */ }
+  }
+  _win = null;
+  _winSession = null;
   if (_browser) {
     try { _browser.close(); } catch (_) { /* */ }
     _browser = null; _context = null; _page = null;
   }
+}
+
+function clear() {
+  closeBrowser();
   return platformAuth.clear();
 }
 
 module.exports = {
-  qrStart, qrCheck, state, clear,
+  qrStart, qrCheck, state, clear, closeBrowser,
   __test: { pickTxFromCookies, ensureBrowser },
 };

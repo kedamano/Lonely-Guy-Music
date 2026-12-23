@@ -24,6 +24,7 @@ let normalBounds = null;
 let lyricWindow = null;      // 桌面歌词窗口
 let powerBlockerId = null;   // 电源阻止句柄
 let hostServer = null;       // 同进程后端（server/index.js），getPort() 取实际端口
+let bootError = null;        // 后端加载/启动失败的原始异常，用于启动阶段提示
 
 // 传给每个窗口 preload 的元数据（preload 环境没有 app 模块，
 // 读 app.isPackaged/app.getVersion 会让 preload 整体崩掉、window.gm 消失）
@@ -88,11 +89,23 @@ if (!gotLock) {
   process.on('unhandledRejection', (reason) => mainLog.error('unhandledRejection:', reason));
 
   // 启动后端（同进程 express，端口动态分配）；实际端口经 hostServer.getPort() 获取
-  hostServer = require('./server');
+  // require('./server') 里任何一个模块 require 失败都会让整进程崩掉、窗口永远不出现。
+  // 这里兜住并记下原因，等 ready 阶段弹窗告知用户，而不是「点了没反应」。
+  try {
+    hostServer = require('./server');
+  } catch (e) {
+    bootError = e;
+    mainLog.error('[boot] 后端模块加载失败:', e);
+  }
 }
 
 // 等待后端监听完成（动态端口已确定）；超时/失败返回 false
 function waitForServer(timeoutMs = 20000) {
+  if (!hostServer || !hostServer.ready) {
+    const e = bootError || new Error('本地服务不可用');
+    console.error('[boot] 后端未就绪:', e);
+    return Promise.resolve(false);
+  }
   return Promise.race([
     hostServer.ready,
     new Promise((_, reject) => setTimeout(() => reject(new Error('后端启动超时')), timeoutMs)),
@@ -759,7 +772,11 @@ if (gotLock) {
   app.whenReady().then(async () => {
     nativeTheme.on('updated', onThemeUpdated);   // 深浅色切换 → 托盘菜单图标取反重建
     if (!(await waitForServer())) {
-      dialog.showErrorBox('孤男音乐启动失败', '本地服务未能启动，请到日志目录查看详情后重试。');
+      const detail = (bootError && (bootError.message || String(bootError))) || '本地服务未能启动';
+      dialog.showErrorBox(
+        '孤男音乐启动失败',
+        `启动过程中发生错误：\n${detail}\n\n日志目录：${mainLog.logsDir() || '不可用'}\n请把 logs 目录下的 guman.log 反馈给开发者。`,
+      );
       app.quit();
       return;
     }

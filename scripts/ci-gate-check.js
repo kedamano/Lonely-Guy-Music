@@ -54,6 +54,7 @@ const NODE_ONLY = [
   'listening-modes-check.js',
   'ncm-check.js', 'mp4-cenc-check.js', 'qmc-check.js',
   'ffmpeg-check.js', 'plugins-check.js',
+  'runtime-deps-check.js',
 ];
 
 console.log('— release.yml 门禁结构 —');

@@ -44,6 +44,7 @@ const CHECKS = [
   ['qmc-check.js', []],
   ['ffmpeg-check.js', []],
   ['plugins-check.js', []],
+  ['runtime-deps-check.js', []],
 ];
 
 const env = { ...process.env };
