@@ -1,92 +1,69 @@
 'use strict';
 /**
- * QQ 音乐扫码登录（graph.qq.com 新版二维码流程）
+ * QQ 音乐登录（方案 C：官方网页扫码登录，替代 graph.qq.com 新版二维码流程）
+ *
+ * 背景：graph.qq.com 的 /connect/api/v1/qrcode/create + /poll 在扫码授权后
+ * 轮询阶段会严格校验 redirect_uri，不在 QQ 开放平台白名单里就返回
+ * 43005「该网页登录入口地址错误」，而 appid 100497308 的真实回调地址
+ * 无法通过猜测获得，导致扫码登录不可用。
+ *
+ * 方案 C：不再走新版 qrcode 接口，直接驱动浏览器打开 QQ 音乐官方登录页
+ * (y.qq.com)。官方登录 iframe 用的是已注册的回调地址
+ * https://y.qq.com/portal/wx_redirect.html，扫码授权后网页自行写入
+ * uin / qm_keyst Cookie，我们只从该浏览器实例的 Cookie 抓取并落盘到
+ * platform-auth.json，无需用户手动粘贴 Cookie。
  *
  * 流程：
- *  1. qrStart  调 /connect/api/v1/qrcode/create 拿 qrToken + qrUrl，后端用 qrcode 把
- *     qrUrl 渲染成 dataURL 直接回给界面（上游只给 URL，不直接给图片）。
- *  2. qrCheck  调 /connect/api/v1/qrcode/poll 轮询，__context__ 必须逐次链式轮换。
- *     扫码成功后 poll 返回带 code 的 redirectUri，后端据此完成一次「换取登录 Cookie」：
- *     先访问 redirectUri 页面，再走 music.login.LoginServer/Login 拿 uin / qm_keyst 等
- *     Set-Cookie，只把 tx 需要的 uin / uinRaw / qm_keyst 落盘到 platform-auth.json，
- *     其余 Cookie 丢弃——和网易云一样，凭证只留在本机，界面层只拿到掩码状态。
+ *  1. qrStart  启动 Playwright 浏览器（headless: false），打开 y.qq.com，点「登录」，
+ *     让官方扫码二维码显示在弹出的浏览器窗口里；返回 qrToken，供前端轮询用。
+ *  2. qrCheck  使用同一个浏览器实例，轮询 y.qq.com 域下的 Cookie；一旦出现
+ *     uin + qm_keyst，即解析并落盘，返回 LOGIN_SUCCESS，随后关闭浏览器。
  *
  * 凭证不回传渲染层：state() 只给是否登录 + uin 掩码 + 更新时间。
  * 与网易云账号完全独立，两套登录态互不干扰，可同时在线。
  */
 
 const crypto = require('crypto');
-const QRCode = require('qrcode');
+const { chromium } = require('playwright');
 const platformAuth = require('./platform-auth');
 
 const APP_ID = 100497308;
-const REDIRECT_URI = 'https://y.qq.com/';
 const SCOPE = 'get_user_info';
 const MUSICU_APPID = 'wx48db31d50e334801';
 const DESKTOP_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 
-const BASE = 'https://graph.qq.com/connect/api/v1';
+let _browser = null;
+let _context = null;
+let _page = null;
+let _qrToken = '';
 
 function newUuid() {
   return crypto.randomUUID().replace(/-/g, '');
 }
 
-let _connUuid = '';
-function connUuid() { if (!_connUuid) _connUuid = newUuid(); return _connUuid; }
-function headers() {
-  return {
-    'Content-Type': 'application/json',
-    'User-Agent': DESKTOP_UA,
-    'Referer': 'https://graph.qq.com/connect/',
-    'x-connect-uuid': connUuid(),
-    'x-connect-locale': '2052',
-  };
-}
-
-async function qrCreate() {
-  const r = await fetch(`${BASE}/qrcode/create`, {
-    method: 'POST',
-    headers: headers(),
-    body: JSON.stringify({
-      appid: APP_ID,
-      redirect_uri: REDIRECT_URI,
-      scope: SCOPE,
-      response_type: 'code',
-      state: 'state',
-    }),
-    signal: AbortSignal.timeout(15000),
+async function ensureBrowser() {
+  if (_browser) return;
+  _browser = await chromium.launch({ headless: false });
+  _context = await _browser.newContext({
+    userAgent: DESKTOP_UA,
+    viewport: { width: 1280, height: 800 },
   });
-  const j = await r.json().catch(() => null);
-  if (!j || Number(j.code) !== 0 || !j.data || !j.data.qrToken || !j.data.qrUrl) {
-    throw new Error((j && (j.message || j.msg)) || 'QQ 二维码生成失败（接口可能不可达）');
-  }
-  return { qrToken: j.data.qrToken, qrUrl: j.data.qrUrl, __context__: j.__context__ || '' };
+  _page = await _context.newPage();
+  await _page.goto('https://y.qq.com/', { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await _page.waitForTimeout(2500);
+  // 点击登录按钮，弹出官方登录弹窗（含二维码，回调地址为官方已注册的 wx_redirect.html）
+  try {
+    await _page.locator('.top_login__link').first().click({ timeout: 5000 });
+  } catch (_) { /* 点击失败也不阻断，用户可在弹出窗口里手动点「登录」 */ }
+  await _page.waitForTimeout(2500);
+  _qrToken = newUuid();
 }
 
-async function qrPoll(qrToken, ctx) {
-  const r = await fetch(`${BASE}/qrcode/poll`, {
-    method: 'POST',
-    headers: headers(),
-    body: JSON.stringify({ qr_token: qrToken, __context__: ctx }),
-    signal: AbortSignal.timeout(15000),
-  });
-  const j = await r.json().catch(() => null);
-  if (!j || Number(j.code) !== 0) {
-    throw new Error((j && (j.message || j.msg)) || 'QQ 扫码状态查询失败');
-  }
-  return { status: String(j.data?.status || ''), redirectUri: String(j.data?.redirectUri || ''), __context__: j.__context__ || '' };
-}
-
-/**
- * 从登录后的 Set-Cookie 里挑出取链需要的字段。
- * uin 可能带 o 前缀，取链接口的 comm.uin 要纯数字，故另存 uinRaw 供 Cookie 头原样使用。
- */
-function pickTx(jar) {
-  let uinRaw = '';
-  let qmKeyst = '';
-  if (jar.has('uin')) uinRaw = jar.get('uin');
-  if (jar.has('qm_keyst')) qmKeyst = jar.get('qm_keyst');
-  if (!qmKeyst && jar.has('qmKeyst')) qmKeyst = jar.get('qmKeyst');
+/** 从 y.qq.com 域 Cookie 里挑出取链需要的字段 */
+function pickTxFromCookies(cookies) {
+  const get = (name) => (cookies.find((c) => c.name === name) || {}).value || '';
+  let uinRaw = get('uin');
+  let qmKeyst = get('qm_keyst') || get('qmKeyst');
   let uin = uinRaw;
   try { uin = decodeURIComponent(uinRaw); } catch (_) { /* 非法转义用原串 */ }
   uin = String(uin).replace(/^o/i, '').trim();
@@ -95,101 +72,33 @@ function pickTx(jar) {
   return { uin, uinRaw, qmKeyst };
 }
 
-/**
- * 用扫码返回的授权 code 换取 QQ 登录 Cookie：
- *  访问 wx_redirect 页 → POST music.login.LoginServer/Login → 拿 Set-Cookie。
- * 用最小 cookie-jar 手动转发 Set-Cookie（跨域下 fetch 不自动管理 cookie，需自己带）。
- */
-async function exchangeCode(redirectUri) {
-  const jar = new Map();
-  const store = (res) => {
-    const sc = res.headers.get('set-cookie');
-    if (!sc) return;
-    // Set-Cookie 多条用 ", " 拼；按 ";" 截属性，取 NAME=VALUE
-    for (const seg of sc.split(/,(?=[^;]+=[^;]*;)/)) {
-      const m = seg.match(/^\s*([^=;]+)=([^;]*);/);
-      if (m) jar.set(m[1].trim(), m[2].trim());
-    }
-  };
-  const cookieHeader = () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
-
-  let code = '';
-  try {
-    const u = new URL(redirectUri);
-    code = u.searchParams.get('code') || '';
-  } catch (_) { /* 非标准 URL */ }
-  if (!code) throw new Error('扫码结果未返回授权码，请重新扫码');
-
-  // 1) 访问 redirect 页（页面自身会写部分 Cookie，并把 code 留在 URL 上）
-  const pageRes = await fetch(redirectUri, {
-    headers: { 'User-Agent': DESKTOP_UA, Referer: 'https://y.qq.com/' },
-    redirect: 'manual',
-    signal: AbortSignal.timeout(15000),
-  });
-  store(pageRes);
-
-  // 2) 走 musicu.fcg 的登录接口，用 code 换登录态（成功时回 Set-Cookie 写入 uin/qm_keyst）
-  const loginRes = await fetch('https://u.y.qq.com/cgi-bin/musicu.fcg?format=json', {
-    method: 'POST',
-    headers: {
-      'User-Agent': DESKTOP_UA,
-      Referer: redirectUri,
-      Origin: 'https://y.qq.com',
-      'Content-Type': 'application/json',
-      Cookie: cookieHeader(),
-    },
-    body: JSON.stringify({
-      comm: { tmeAppID: 'qqmusic', tmeLoginType: '1', platform: 'yqq', ct: 24, cv: 0 },
-      req: { module: 'music.login.LoginServer', method: 'Login', param: { strAppid: MUSICU_APPID, code } },
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
-  store(loginRes);
-  const loginJ = await loginRes.json().catch(() => null);
-  if (loginJ && loginJ.req && Number(loginJ.req.code) !== 0) {
-    throw new Error('QQ 登录码无效或已过期，请重新扫码');
-  }
-
-  // 3) 兜底：部分流程需访问一次 y.qq.com 才落全 Cookie
-  try {
-    const homeRes = await fetch('https://y.qq.com/', {
-      headers: { 'User-Agent': DESKTOP_UA, Cookie: cookieHeader() },
-      redirect: 'manual',
-      signal: AbortSignal.timeout(15000),
-    });
-    store(homeRes);
-  } catch (_) { /* 不阻断登录态落盘 */ }
-
-  return pickTx(jar);
-}
-
-/** 生成扫码登录：创建二维码并渲染成 dataURL（凭证/密钥不落界面，qrToken 只在后端轮询用） */
+/** 生成登录二维码：启动浏览器打开官方登录页，二维码显示在浏览器窗口里 */
 async function qrStart() {
-  const { qrToken, qrUrl, __context__ } = await qrCreate();
-  const qrimg = await QRCode.toDataURL(qrUrl, { width: 200, margin: 0 });
-  return { qrToken, qrimg, qrUrl, __context__ };
+  await ensureBrowser();
+  return {
+    qrToken: _qrToken,
+    qrimg: null, // 方案 C：二维码在弹出的浏览器窗口里，不再返回 dataURL
+    qrUrl: 'https://y.qq.com/',
+    __context__: '',
+    hint: '请在弹出的浏览器窗口中用 QQ 音乐 App 扫码（我的 → 右上角扫码），确认后自动登录。',
+  };
 }
 
-const STATUS_HINTS = {
-  QR_WAITING: { text: '等待扫码', cls: 'is-wait' },
-  QR_SCANNED: { text: '已扫码 · 请在手机上确认', cls: 'is-wait' },
-  QR_EXPIRED: { text: '二维码已过期，请重新生成', cls: 'is-wait' },
-};
-
-/** 轮询扫码结果；成功则换 Cookie 落盘，响应里只回码与提示，绝不带凭证 */
+/** 轮询扫码结果：检查浏览器 Cookie 是否已有登录态 */
 async function qrCheck(qrToken, ctx) {
-  const p = await qrPoll(qrToken, ctx);
-  if (p.status === 'QR_EXPIRED' || p.status === 'QR_FAIL') {
-    return { status: p.status, ...(STATUS_HINTS[p.status] || {}), loggedIn: false, __context__: p.__context__ };
+  if (!_page) {
+    return { status: 'QR_WAITING', text: '等待浏览器启动…', cls: 'is-wait', loggedIn: false, __context__: '' };
   }
-  if (p.redirectUri) {
-    const cred = await exchangeCode(p.redirectUri);
-    if (!cred) throw new Error('扫码成功但未取到登录凭证，请重新扫码');
+  const cookies = await _context.cookies('https://y.qq.com/');
+  const cred = pickTxFromCookies(cookies);
+  if (cred) {
     platformAuth.saveCredential(cred);
-    return { status: 'LOGIN_SUCCESS', text: '登录成功', cls: 'is-ok', loggedIn: true, __context__: p.__context__ };
+    // 登录成功，凭证已落盘，关闭浏览器
+    try { await _browser.close(); } catch (_) { /* */ }
+    _browser = null; _context = null; _page = null;
+    return { status: 'LOGIN_SUCCESS', text: '登录成功', cls: 'is-ok', loggedIn: true, __context__: '' };
   }
-  const hint = STATUS_HINTS[p.status] || { text: '等待扫码…', cls: 'is-wait' };
-  return { status: p.status, ...hint, loggedIn: false, __context__: p.__context__ };
+  return { status: 'QR_WAITING', text: '等待扫码 · 请在浏览器窗口中完成确认', cls: 'is-wait', loggedIn: false, __context__: '' };
 }
 
 /** 给渲染层的视图：不含任何凭证 */
@@ -198,10 +107,15 @@ function state() {
 }
 
 function clear() {
+  // 清理浏览器实例
+  if (_browser) {
+    try { _browser.close(); } catch (_) { /* */ }
+    _browser = null; _context = null; _page = null;
+  }
   return platformAuth.clear();
 }
 
 module.exports = {
   qrStart, qrCheck, state, clear,
-  __test: { pickTx, exchangeCode },
+  __test: { pickTxFromCookies, ensureBrowser },
 };

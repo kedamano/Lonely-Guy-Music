@@ -8,9 +8,9 @@
  * 打印每一步的实际返回，便于核对 code→Cookie 交换的真实结果。
  *
  * 关键点：graph.qq.com 的 qrcode/create 在建码阶段不校验 redirect_uri（任意值都返回 code=0），
- * QQ 是在用户扫码授权、准备跳转时才校验，导致 43005「该网页登录入口地址错误」。
- * 成熟方案：建码时带 redirect_type=none，QQ 授权后不做跳转，从而绕开对 redirect_uri 的白名单校验，
- * 不再出现 43005，轮询能正常返回带 code 的 redirectUri。这是 QQ 经典 OAuth 扫码登录的标准做法。
+ * QQ 是在用户扫码授权、准备跳转时才校验，不在白名单就返回 43005「该网页登录入口地址错误」。
+ * 实测：redirect_type=none 并不能绕开该校验，故新版 qrcode 流程对 appid 100497308 不可用。
+ * 生产登录走 server/qq-account.js 的方案 C（官方网页扫码 + 抓 Cookie），不再依赖新版 qrcode 接口。
  *
  * 可选环境变量：
  *   GUMAN_USER_DATA  覆盖凭证落盘目录（默认仓库内 userData）

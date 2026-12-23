@@ -851,10 +851,10 @@ export class SettingsView {
     proxySec.appendChild(this.proxyStatus);
     wrap.appendChild(proxySec);
 
-    /* ---------- QQ 音乐登录（扫码，与网易云同款交互） ---------- */
+    /* ---------- QQ 音乐登录（官方网页扫码，替代 graph.qq.com 二维码流程） ---------- */
     const qqSec = this.section(
       'QQ 音乐登录',
-      'QQ 原生取链需要账号登录态。扫下方二维码即可，与网易云账号互不影响、可同时在线；凭证只保存在本机用户目录，扫码确认后立即生效，无需重启。',
+      'QQ 原生取链需要账号登录态。点击「登录」后弹出浏览器窗口，用 QQ 音乐 App 扫码确认即可，与网易云账号互不影响、可同时在线；凭证只保存在本机用户目录，扫码确认后立即生效，无需重启。',
     );
     this.qqStatus = el('div', { class: 'settings__desc settings__proxystatus', text: '读取中…' });
     qqSec.appendChild(this.qqStatus);
@@ -1718,19 +1718,19 @@ export class SettingsView {
     if (!this.qqImgBox) return;
     this.qqImgBox.innerHTML = '';
     this.qqImgBox.appendChild(el('span', { class: 'spinner' }));
-    this.setQrStatus(this.qqQrStatus, '正在生成二维码…', 'is-wait');
+    this.setQrStatus(this.qqQrStatus, '正在打开登录窗口…', 'is-wait');
     try {
       const d = await api.qqQrStart();
       if (!d?.qrToken) throw new Error('未取得二维码令牌');
       this.qqImgBox.innerHTML = '';
-      this.qqImgBox.appendChild(el('img', { src: d.qrimg, alt: 'QQ 登录二维码' }));
+      this.qqImgBox.appendChild(el('span', { class: 'qr__browser-hint', text: '浏览器窗口已弹出，请在其中扫码确认' }));
       this.qqQrToken = d.qrToken;
       this.qqQrCtx = d.__context__ || '';
-      this.setQrStatus(this.qqQrStatus, '等待扫码 · 请用 QQ 音乐 App 扫二维码', 'is-wait');
+      this.setQrStatus(this.qqQrStatus, '等待扫码 · 请在弹出的浏览器窗口中完成确认', 'is-wait');
       this.qqPollTimer = setInterval(() => this.pollQr(), 2000);
     } catch (e) {
       this.qqImgBox.innerHTML = '';
-      this.setQrStatus(this.qqQrStatus, e.message || '二维码生成失败', '');
+      this.setQrStatus(this.qqQrStatus, e.message || '登录窗口打开失败', '');
       this.qqImgBox.appendChild(el('button', {
         class: 'btn btn--small',
         text: '重新生成',
@@ -1748,8 +1748,6 @@ export class SettingsView {
       this.setQrStatus(this.qqQrStatus, e.message || '登录状态查询失败', '');
       return;
     }
-    // __context__ 必须逐次链式轮换：不更新则下次轮询带着过期会话，扫码成功也检测不到结果
-    if (d?.__context__) this.qqQrCtx = d.__context__;
     if (d?.loggedIn) {
       this.stopQrPolling();
       this.setQrStatus(this.qqQrStatus, '登录成功', 'is-ok');
@@ -1757,10 +1755,6 @@ export class SettingsView {
       this.renderPlatformAuth();
       this.refreshLang();
       this.onToast('QQ 登录成功，播放时立即生效');
-      return;
-    }
-    if (d?.status === 'QR_EXPIRED' || d?.status === 'QR_FAIL') {
-      this.loadQr(); // 过期自动换码，用户不用手动重试
       return;
     }
     this.setQrStatus(this.qqQrStatus, d?.text || '等待扫码…', d?.cls || 'is-wait');
