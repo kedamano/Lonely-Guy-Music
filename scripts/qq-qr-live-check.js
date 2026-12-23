@@ -7,6 +7,11 @@
  * 脚本每 2s 轮询一次，扫码确认后自动完成 Cookie 交换并写入 userData/platform-auth.json，
  * 打印每一步的实际返回，便于核对 code→Cookie 交换的真实结果。
  *
+ * 关键点：graph.qq.com 的 qrcode/create 在建码阶段不校验 redirect_uri（任意值都返回 code=0），
+ * QQ 是在用户扫码授权、准备跳转时才校验，导致 43005「该网页登录入口地址错误」。
+ * 成熟方案：建码时带 redirect_type=none，QQ 授权后不做跳转，从而绕开对 redirect_uri 的白名单校验，
+ * 不再出现 43005，轮询能正常返回带 code 的 redirectUri。这是 QQ 经典 OAuth 扫码登录的标准做法。
+ *
  * 可选环境变量：
  *   GUMAN_USER_DATA  覆盖凭证落盘目录（默认仓库内 userData）
  *   QQ_POLL_TIMEOUT  轮询总超时秒数（默认 300）
@@ -24,11 +29,24 @@ const FILE = path.join(DATA_DIR, 'platform-auth.json');
 const PNG = path.join(__dirname, 'qq-qr.png');
 
 const APP_ID = 100497308;
-const REDIRECT_URI = 'https://y.qq.com/';
 const SCOPE = 'get_user_info';
 const MUSICU_APPID = 'wx48db31d50e334801';
 const DESKTOP_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 const BASE = 'https://graph.qq.com/connect/api/v1';
+
+// redirect_uri 候选：按「更可能是 QQ 音乐登录入口」排序。43005 时自动轮换。
+const REDIRECT_CANDIDATES = [
+  'https://y.qq.com/n/ryqq/',
+  'https://y.qq.com/n/ryqq/index.html',
+  'https://y.qq.com/',
+  'https://graph.qq.com/connect/',
+  'https://y.qq.com/portal/',
+  'https://u.y.qq.com/',
+];
+// QQ_REDIRECT_START：从第几个候选开始（1 起，便于跳过已试过的候选）
+const startIdx = Math.max(1, Math.min(REDIRECT_CANDIDATES.length, Number(process.env.QQ_REDIRECT_START || 1)));
+let redirectIdx = startIdx - 1;
+let redirect = REDIRECT_CANDIDATES[redirectIdx];
 
 platformAuth.init(FILE);
 
@@ -50,7 +68,7 @@ function log(...a) { console.log('[live]', ...a); }
 async function qrCreate() {
   const r = await fetch(`${BASE}/qrcode/create`, {
     method: 'POST', headers: headers(),
-    body: JSON.stringify({ appid: APP_ID, redirect_uri: REDIRECT_URI, scope: SCOPE, response_type: 'code', state: 'state' }),
+    body: JSON.stringify({ appid: APP_ID, redirect_uri: redirect, scope: SCOPE, response_type: 'code', state: 'state', redirect_type: 'none' }),
     signal: AbortSignal.timeout(15000),
   });
   const j = await r.json().catch(() => null);
@@ -66,7 +84,7 @@ async function qrPoll(qrToken, ctx) {
   });
   const j = await r.json().catch(() => null);
   if (!j) throw new Error('轮询失败：响应非 JSON');
-  // 会话类错误码（如 41001 扫码会话失效）不当作硬失败，返回结构交由上层重新建码
+  // 会话类错误码（如 41001 扫码会话失效、43005 登录入口地址错误）不当作硬失败，返回结构交由上层重新建码
   const code = Number(j.code);
   if (code !== 0) {
     return {
@@ -149,21 +167,27 @@ async function exchangeCode(redirectUri) {
   return tx;
 }
 
+async function renderQr(url) {
+  await QRCode.toFile(PNG, url, { width: 240, margin: 1 });
+  log('二维码已存为 =', PNG);
+}
+
 async function main() {
   const timeout = Number(process.env.QQ_POLL_TIMEOUT || 300);
   log('凭证落盘文件 =', FILE);
+  log('redirect_uri 候选顺序 =', REDIRECT_CANDIDATES.join(' | '));
+  log('当前 redirect_uri =', redirect);
+
   const created = await qrCreate();
   log('建码成功 qrToken =', created.qrToken.slice(0, 16) + '…');
   log('qrUrl =', created.qrUrl.slice(0, 80) + '…');
-  log('__context__ =', created.__context__ || '(空)');
+  log('__context__ =', created.__context__ ? created.__context__.slice(0, 24) + '…' : '(空)');
 
-  await QRCode.toFile(PNG, created.qrUrl, { width: 240, margin: 1 });
-  log('二维码已存为 =', PNG);
+  await renderQr(created.qrUrl);
   log('请用手机 QQ 音乐 App 扫码（我的 → 右上角扫码），扫码后脚本自动轮询…');
 
   let ctx = created.__context__;
   const start = Date.now();
-  // 建码后立即先查一次，避免等待间隔导致会话过期
   let first = true;
   while (Date.now() - start < timeout * 1000) {
     if (!first) await new Promise((r) => setTimeout(r, 2000));
@@ -171,11 +195,16 @@ async function main() {
     const p = await qrPoll(created.qrToken, ctx);
     if (p.status === 'SESSION_ERROR') {
       log('轮询会话失效 code =', p.sessionCode, 'message =', p.message, '→ 重新建码…');
+      // 43005 = 登录入口地址错误：切换到下一个 redirect_uri 候选
+      if (p.sessionCode === 43005) {
+        redirectIdx = (redirectIdx + 1) % REDIRECT_CANDIDATES.length;
+        redirect = REDIRECT_CANDIDATES[redirectIdx];
+        log('→ 切换 redirect_uri 为', redirect, '并重新建码，请对新二维码再扫一次');
+      }
       const c2 = await qrCreate();
-      await QRCode.toFile(PNG, c2.qrUrl, { width: 240, margin: 1 });
+      await renderQr(c2.qrUrl);
       created.qrToken = c2.qrToken;
       ctx = c2.__context__;
-      log('新二维码已更新 =', PNG);
       continue;
     }
     log('轮询 status =', p.status || '(空)', 'redirectUri =', p.redirectUri ? p.redirectUri.slice(0, 60) + '…' : '(空)');
@@ -193,7 +222,7 @@ async function main() {
     if (p.status === 'QR_EXPIRED' || p.status === 'QR_FAIL') {
       log('二维码已过期/失败，重新建码…');
       const c2 = await qrCreate();
-      await QRCode.toFile(PNG, c2.qrUrl, { width: 240, margin: 1 });
+      await renderQr(c2.qrUrl);
       created.qrToken = c2.qrToken;
       ctx = c2.__context__;
       log('新二维码已更新 =', PNG);
