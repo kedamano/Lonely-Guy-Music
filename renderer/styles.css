@@ -2207,6 +2207,7 @@ body.mini .iconbtn > svg { width: 16px; height: 16px; }
 .field input:focus, .field textarea:focus { outline: none; border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
 
 .qr { display: grid; gap: 12px; justify-items: center; text-align: center; }
+.qr[hidden] { display: none; }
 .qr__img {
   width: 196px; height: 196px; border-radius: var(--radius-md); background: #fff; padding: 8px;
   border: 1px solid var(--border-strong); display: grid; place-items: center; overflow: hidden;
@@ -2216,6 +2217,13 @@ body.mini .iconbtn > svg { width: 16px; height: 16px; }
 .qr__status.is-ok { color: var(--ok); }
 .qr__status.is-wait { color: var(--warn); }
 .qr__hint { font-size: 11.5px; color: var(--faint); line-height: 1.6; }
+.qqlogin__placeholder {
+  display: grid; place-items: center; width: 58px; height: 58px; border-radius: 18px;
+  color: var(--accent); font: 700 22px/1 var(--font-display, var(--font-body));
+  background: var(--accent-soft); border: 1px solid var(--accent-line);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.qr__browser-hint { max-width: 150px; color: var(--muted); font-size: 12px; line-height: 1.55; }
 
 /* 登录方式切换（扫码 / 手机号 / 邮箱） */
 .login-tabs {

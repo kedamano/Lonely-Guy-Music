@@ -859,22 +859,26 @@ export class SettingsView {
     this.qqStatus = el('div', { class: 'settings__desc settings__proxystatus', text: '读取中…' });
     qqSec.appendChild(this.qqStatus);
 
-    this.qqImgBox = el('div', { class: 'qr__img' }, [el('span', { class: 'spinner' })]);
-    this.qqQrStatus = el('div', { class: 'qr__status is-wait', text: '正在生成二维码…' });
-    qqSec.appendChild(el('div', { class: 'qr' }, [
+    this.qqImgBox = el('div', { class: 'qr__img' }, [
+      el('span', { class: 'qqlogin__placeholder', text: 'QQ' }),
+    ]);
+    this.qqQrStatus = el('div', { class: 'qr__status', text: '点击「登录 QQ 音乐」后才会打开官方扫码窗口。' });
+    this.qqQrBox = el('div', { class: 'qr', hidden: true }, [
       this.qqImgBox,
       this.qqQrStatus,
       el('div', { class: 'qr__hint', text: '打开 QQ 音乐 App → 我的 → 右上角扫码，确认后自动登录。' }),
-    ]));
+    ]);
+    qqSec.appendChild(this.qqQrBox);
 
-    this.qqRefreshBtn = el('button', {
-      class: 'btn', onclick: () => this.loadQr(),
-    }, [icon('refresh'), '重新生成']);
+    this.qqLoginBtnLabel = el('span', { text: '登录 QQ 音乐' });
+    this.qqLoginBtn = el('button', {
+      class: 'btn btn--primary', onclick: () => this.loadQr(),
+    }, [icon('user'), this.qqLoginBtnLabel]);
     this.qqClearBtn = el('button', {
       class: 'btn', onclick: () => this.onClearPlatformAuth(),
     }, [icon('trash'), '清除登录态']);
     qqSec.appendChild(el('div', { class: 'settings__item-ctrl settings__actions' }, [
-      this.qqRefreshBtn, this.qqClearBtn,
+      this.qqLoginBtn, this.qqClearBtn,
     ]));
     qqSec.appendChild(el('p', {
       class: 'settings__item-desc',
@@ -1680,7 +1684,6 @@ export class SettingsView {
       this.authState = { tx: { configured: false, uin: '', updatedAt: 0 } };
     }
     this.renderPlatformAuth();
-    this.loadQr();
   }
 
   renderPlatformAuth() {
@@ -1694,14 +1697,18 @@ export class SettingsView {
       this.qqStatus.textContent = '当前状态：未登录 · QQ 曲目暂走跨源兜底（找酷狗同曲）。';
       this.qqStatus.classList.remove('is-ok');
     }
+    if (this.qqLoginBtnLabel) {
+      this.qqLoginBtnLabel.textContent = tx.configured ? '重新登录 QQ 音乐' : '登录 QQ 音乐';
+    }
+    if (this.qqClearBtn) this.qqClearBtn.disabled = !tx.configured;
   }
 
   async onClearPlatformAuth() {
     if (this.qqClearBtn) this.qqClearBtn.disabled = true;
     try {
       this.stopQrPolling();
+      if (this.qqQrBox) this.qqQrBox.hidden = true;
       if (this.qqImgBox) this.qqImgBox.innerHTML = '';
-      this.setQrStatus(this.qqQrStatus, '登录态已清除，可重新扫码登录。', '');
       this.authState = await api.platformAuthClear();
       this.renderPlatformAuth();
       this.refreshLang();
@@ -1709,16 +1716,25 @@ export class SettingsView {
     } catch (e) {
       this.onToast('清除失败：' + (e.message || '接口不可用'), 4500, 'error');
     } finally {
-      if (this.qqClearBtn) this.qqClearBtn.disabled = false;
+      if (this.qqClearBtn) this.qqClearBtn.disabled = !this.authState?.tx?.configured;
     }
   }
 
   async loadQr() {
+    if (this._qqOpening) return;
+    this._qqOpening = true;
     this.stopQrPolling();
-    if (!this.qqImgBox) return;
+    if (!this.qqImgBox) {
+      this._qqOpening = false;
+      return;
+    }
+    if (this.qqQrBox) this.qqQrBox.hidden = false;
+    if (this.qqLoginBtn) this.qqLoginBtn.disabled = true;
+    if (this.qqLoginBtnLabel) this.qqLoginBtnLabel.textContent = '正在打开登录窗口…';
     this.qqImgBox.innerHTML = '';
     this.qqImgBox.appendChild(el('span', { class: 'spinner' }));
     this.setQrStatus(this.qqQrStatus, '正在打开登录窗口…', 'is-wait');
+    this.refreshLang();
     try {
       const d = await api.qqQrStart();
       if (!d?.qrToken) throw new Error('未取得二维码令牌');
@@ -1727,15 +1743,24 @@ export class SettingsView {
       this.qqQrToken = d.qrToken;
       this.qqQrCtx = d.__context__ || '';
       this.setQrStatus(this.qqQrStatus, '等待扫码 · 请在弹出的浏览器窗口中完成确认', 'is-wait');
+      if (this.qqLoginBtnLabel) {
+        this.qqLoginBtnLabel.textContent = this.authState?.tx?.configured
+          ? '重新登录 QQ 音乐' : '登录 QQ 音乐';
+      }
       this.qqPollTimer = setInterval(() => this.pollQr(), 2000);
     } catch (e) {
+      this.stopQrPolling();
       this.qqImgBox.innerHTML = '';
+      this.qqImgBox.appendChild(el('span', { class: 'qqlogin__placeholder', text: '!' }));
       this.setQrStatus(this.qqQrStatus, e.message || '登录窗口打开失败', '');
-      this.qqImgBox.appendChild(el('button', {
-        class: 'btn btn--small',
-        text: '重新生成',
-        onclick: () => this.loadQr(),
-      }));
+      if (this.qqLoginBtnLabel) {
+        this.qqLoginBtnLabel.textContent = this.authState?.tx?.configured
+          ? '重新登录 QQ 音乐' : '登录 QQ 音乐';
+      }
+    } finally {
+      this._qqOpening = false;
+      if (this.qqLoginBtn) this.qqLoginBtn.disabled = false;
+      this.refreshLang();
     }
   }
 
@@ -1748,8 +1773,20 @@ export class SettingsView {
       this.setQrStatus(this.qqQrStatus, e.message || '登录状态查询失败', '');
       return;
     }
+    if (d?.status === 'QR_CLOSED') {
+      this.stopQrPolling();
+      this.setQrStatus(this.qqQrStatus, '登录窗口已关闭，可再次点击登录。', '');
+      if (this.qqLoginBtn) this.qqLoginBtn.disabled = false;
+      if (this.qqLoginBtnLabel) {
+        this.qqLoginBtnLabel.textContent = this.authState?.tx?.configured
+          ? '重新登录 QQ 音乐' : '登录 QQ 音乐';
+      }
+      this.refreshLang();
+      return;
+    }
     if (d?.loggedIn) {
       this.stopQrPolling();
+      if (this.qqQrBox) this.qqQrBox.hidden = true;
       this.setQrStatus(this.qqQrStatus, '登录成功', 'is-ok');
       this.authState = await api.platformAuth();
       this.renderPlatformAuth();

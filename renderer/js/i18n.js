@@ -405,6 +405,22 @@ const ZH_TW = {
   '支持重命名与删除': '支援重新命名與刪除',
   // QQ 音乐登录态
   'QQ 音乐登录态': 'QQ 音樂登入狀態',
+  'QQ 原生取链需要账号登录态。点击「登录」后弹出浏览器窗口，用 QQ 音乐 App 扫码确认即可，与网易云账号互不影响、可同时在线；凭证只保存在本机用户目录，扫码确认后立即生效，无需重启。':
+    'QQ 原生取鏈需要帳號登入狀態。點擊「登入」後會開啟瀏覽器視窗，用 QQ 音樂 App 掃碼確認即可，與網易雲帳號互不影響、可同時在線；憑證只儲存在本機使用者目錄，掃碼確認後立即生效，無需重新啟動。',
+  '点击「登录 QQ 音乐」后才会打开官方扫码窗口。': '點擊「登入 QQ 音樂」後才會開啟官方掃碼視窗。',
+  '登录 QQ 音乐': '登入 QQ 音樂',
+  '重新登录 QQ 音乐': '重新登入 QQ 音樂',
+  '正在打开登录窗口…': '正在開啟登入視窗…',
+  '浏览器窗口已弹出，请在其中扫码确认': '瀏覽器視窗已開啟，請在其中掃碼確認',
+  '等待扫码 · 请在弹出的浏览器窗口中完成确认': '等待掃碼 · 請在彈出的瀏覽器視窗中完成確認',
+  '登录窗口已关闭，可再次点击登录。': '登入視窗已關閉，可再次點擊登入。',
+  '登录窗口打开失败': '登入視窗開啟失敗',
+  '当前状态：未登录 · QQ 曲目暂走跨源兜底（找酷狗同曲）。':
+    '目前狀態：未登入 · QQ 曲目暫走跨源備援（尋找酷狗同曲）。',
+  '打开 QQ 音乐 App → 我的 → 右上角扫码，确认后自动登录。':
+    '開啟 QQ 音樂 App → 我的 → 右上角掃碼，確認後自動登入。',
+  '未登录时 QQ 曲目会自动走跨源兜底（找酷狗同曲）；登录后才尝试 QQ 原生音质。凭证不会发送到界面层以外的任何地方。':
+    '未登入時 QQ 曲目會自動走跨源備援（尋找酷狗同曲）；登入後才嘗試 QQ 原生音質。憑證不會傳送到介面層以外的任何地方。',
   'QQ 原生取链需要账号凭证。在浏览器登录 y.qq.com 后复制 Cookie 粘贴到下面，会自动提取 uin 与 qm_keyst；凭证只保存在本机用户目录，保存后立即生效，无需重启。':
     'QQ 原生取鏈需要帳號憑證。在瀏覽器登入 y.qq.com 後複製 Cookie 貼到下方，會自動擷取 uin 與 qm_keyst；憑證只儲存在本機使用者目錄，儲存後立即生效，無需重啟。',
   '整段 Cookie（推荐）': '整段 Cookie（推薦）',
@@ -905,6 +921,22 @@ const EN = {
   '支持重命名与删除': 'Rename and delete supported',
   // QQ Music sign-in
   'QQ 音乐登录态': 'QQ Music sign-in',
+  'QQ 原生取链需要账号登录态。点击「登录」后弹出浏览器窗口，用 QQ 音乐 App 扫码确认即可，与网易云账号互不影响、可同时在线；凭证只保存在本机用户目录，扫码确认后立即生效，无需重启。':
+    'Native QQ Music playback requires a signed-in account. Click “Sign in” to open the official browser window, then scan with the QQ Music app. It is independent of your NetEase account and both can stay signed in. Credentials remain in your local user folder and take effect immediately after confirmation.',
+  '点击「登录 QQ 音乐」后才会打开官方扫码窗口。': 'The official sign-in window opens only after you click “Sign in to QQ Music.”',
+  '登录 QQ 音乐': 'Sign in to QQ Music',
+  '重新登录 QQ 音乐': 'Sign in to QQ Music again',
+  '正在打开登录窗口…': 'Opening sign-in window…',
+  '浏览器窗口已弹出，请在其中扫码确认': 'The browser window is open. Scan and confirm there.',
+  '等待扫码 · 请在弹出的浏览器窗口中完成确认': 'Waiting for scan · confirm in the opened browser window',
+  '登录窗口已关闭，可再次点击登录。': 'The sign-in window was closed. You can click sign in again.',
+  '登录窗口打开失败': 'Could not open the sign-in window',
+  '当前状态：未登录 · QQ 曲目暂走跨源兜底（找酷狗同曲）。':
+    'Status: signed out · QQ tracks currently fall back to the same song on Kugou.',
+  '打开 QQ 音乐 App → 我的 → 右上角扫码，确认后自动登录。':
+    'Open the QQ Music app → Me → scan icon at the top right, then confirm.',
+  '未登录时 QQ 曲目会自动走跨源兜底（找酷狗同曲）；登录后才尝试 QQ 原生音质。凭证不会发送到界面层以外的任何地方。':
+    'When signed out, QQ tracks fall back to the same song on Kugou. Once signed in, native QQ quality is attempted. Credentials never leave the backend.',
   'QQ 原生取链需要账号凭证。在浏览器登录 y.qq.com 后复制 Cookie 粘贴到下面，会自动提取 uin 与 qm_keyst；凭证只保存在本机用户目录，保存后立即生效，无需重启。':
     'Native QQ Music playback needs account credentials. Sign in at y.qq.com in a browser, then paste the cookie below — uin and qm_keyst are extracted automatically. Credentials stay in your local user folder and take effect immediately.',
   '整段 Cookie（推荐）': 'Full cookie string (recommended)',

@@ -130,7 +130,21 @@ async function ensurePlaywrightBrowser() {
 }
 
 async function ensureBrowser() {
-  if ((_win && !_win.isDestroyed()) || _browser) return;
+  if (_win && !_win.isDestroyed()) {
+    // 重复点击「登录」时把已打开的窗口拉回前台，而不是再造一个
+    try {
+      if (_win.isMinimized()) _win.restore();
+      _win.show();
+      _win.focus();
+    } catch (_) { /* 聚焦失败不影响扫码 */ }
+    return;
+  }
+  if (_browser) {
+    if (_page) {
+      try { await _page.bringToFront(); } catch (_) { /* 同上 */ }
+    }
+    return;
+  }
   const electron = electronApi();
   if (electron) await ensureElectronWindow(electron.BrowserWindow);
   else await ensurePlaywrightBrowser();

@@ -102,6 +102,13 @@ async function main() {
   ok('设置页轮询扫码状态', /pollQr/.test(setSrc));
   ok('设置页提供清除登录态', /onClearPlatformAuth/.test(setSrc));
   ok('设置页 init 加载凭证状态', /this\.loadPlatformAuth\(\)/.test(setSrc));
+  const loadAuthBlock = (setSrc.match(/async loadPlatformAuth\(\) \{([\s\S]*?)\n  \}/) || [])[1] || '';
+  ok('设置页初始化只读取登录态，不自动打开登录窗口', !!loadAuthBlock && !/loadQr\s*\(/.test(loadAuthBlock));
+  ok('设置页提供显式 QQ 登录按钮', /qqLoginBtn/.test(setSrc) && /登录 QQ 音乐/.test(setSrc));
+  ok('设置页扫码区初始隐藏', /qqQrBox = el\('div', \{ class: 'qr', hidden: true \}/.test(setSrc));
+  ok('设置页在用户关闭登录窗口后停止轮询', /status === 'QR_CLOSED'/.test(setSrc) && /stopQrPolling\(\)/.test(setSrc));
+  ok('隐藏的扫码区不占位', /\.qr\[hidden\] \{ display: none; \}/.test(read('renderer/styles.css')));
+  ok('重复登录复用并聚焦已打开窗口', /_win && !_win\.isDestroyed\(\)[\s\S]*?_win\.focus\(\)/.test(qqAccount));
   ok('设置页不再残留 Cookie 粘贴输入框', !/qqCookieInput/.test(setSrc));
   ok('设置页不再残留手填保存入口', !/onSavePlatformAuth/.test(setSrc));
 
