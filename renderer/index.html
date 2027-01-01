@@ -18,6 +18,7 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-mini" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="12" y="12" width="6" height="5" rx="1" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-discover" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.4"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.8 4.8a10.2 10.2 0 0 0 0 14.4M19.2 4.8a10.2 10.2 0 0 1 0 14.4"/></symbol>
     <symbol id="i-hall" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
     <symbol id="i-local" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
@@ -115,17 +116,35 @@
       <nav class="nav" id="nav">
         <button class="nav__item is-active" data-route="discover"><span class="nav__ico" data-icon="discover"></span><span class="nav__txt">发现</span></button>
         <button class="nav__item" data-route="hall"><span class="nav__ico" data-icon="hall"></span><span class="nav__txt">音乐馆</span></button>
+        <button class="nav__item" data-route="radio"><span class="nav__ico" data-icon="radio"></span><span class="nav__txt">电台</span><span class="nav__live" aria-hidden="true"></span></button>
         <button class="nav__item" data-route="search"><span class="nav__ico" data-icon="search"></span><span class="nav__txt">搜索</span></button>
         <button class="nav__item" data-route="local"><span class="nav__ico" data-icon="local"></span><span class="nav__txt">本地音乐</span></button>
         <button class="nav__item" data-route="mine"><span class="nav__ico" data-icon="heart"></span><span class="nav__txt">我的</span></button>
         <button class="nav__item" data-route="settings"><span class="nav__ico" data-icon="settings"></span><span class="nav__txt">设置</span></button>
       </nav>
-      <div class="sidebar__section">
-        <div class="sidebar__label">快捷电台</div>
-        <button class="pill" data-mood="治愈"><span class="pill__dot"></span>治愈电台</button>
-        <button class="pill" data-mood="摇滚"><span class="pill__dot"></span>摇滚能量</button>
-        <button class="pill" data-mood="深夜"><span class="pill__dot"></span>深夜 Emo</button>
-        <button class="pill" data-mood="通勤"><span class="pill__dot"></span>通勤回血</button>
+      <div class="sidebar__section sidebar__radio">
+        <div class="sidebar__label-row">
+          <div class="sidebar__label">快捷电台</div>
+          <button class="sidebar__link" id="radioAllBtn" type="button">全部 →</button>
+        </div>
+        <div class="preset-grid">
+          <button class="preset" data-station="heal" type="button" style="--st-a:#5eead4;--st-b:#0284c7" title="FM 98.6 · 治愈频率">
+            <span class="preset__top"><span class="preset__ico" data-icon="heartbeat"></span><span class="preset__wave" aria-hidden="true"><i></i><i></i><i></i></span></span>
+            <span class="preset__name">治愈频率</span><span class="preset__freq">FM 98.6</span>
+          </button>
+          <button class="preset" data-station="night" type="button" style="--st-a:#818cf8;--st-b:#312e81" title="FM 92.4 · 深夜电波">
+            <span class="preset__top"><span class="preset__ico" data-icon="moon"></span><span class="preset__wave" aria-hidden="true"><i></i><i></i><i></i></span></span>
+            <span class="preset__name">深夜电波</span><span class="preset__freq">FM 92.4</span>
+          </button>
+          <button class="preset" data-station="rock" type="button" style="--st-a:#fb7185;--st-b:#be123c" title="FM 106.8 · 摇滚现场">
+            <span class="preset__top"><span class="preset__ico" data-icon="flame"></span><span class="preset__wave" aria-hidden="true"><i></i><i></i><i></i></span></span>
+            <span class="preset__name">摇滚现场</span><span class="preset__freq">FM 106.8</span>
+          </button>
+          <button class="preset" data-station="commute" type="button" style="--st-a:#fbbf24;--st-b:#ea580c" title="FM 104.2 · 通勤回血">
+            <span class="preset__top"><span class="preset__ico" data-icon="road"></span><span class="preset__wave" aria-hidden="true"><i></i><i></i><i></i></span></span>
+            <span class="preset__name">通勤回血</span><span class="preset__freq">FM 104.2</span>
+          </button>
+        </div>
       </div>
       <div class="sidebar__foot">
         <button class="ghostbtn" id="btnStage" title="声场面板"><span data-icon="stage"></span><span>声场</span></button>
@@ -214,6 +233,9 @@
       <div class="pb__meta">
         <div class="pb__title" id="pbTitle">未选择歌曲</div>
         <div class="pb__artist" id="pbArtist">—</div>
+        <button class="pb__station" id="pbStation" type="button" title="打开电台" hidden>
+          <span class="pb__station-dot" aria-hidden="true"></span><span id="pbStationText"></span>
+        </button>
         <div class="pb__src" id="pbSource" title="实际播放来源"></div>
       </div>
       <button class="iconbtn" id="btnFav" data-icon="heart" title="收藏" aria-label="收藏"></button>
@@ -263,6 +285,7 @@
           <div class="np__title" id="npTitle">未在播放</div>
           <div class="np__artist" id="npArtist">—</div>
           <div class="np__album" id="npAlbum"></div>
+          <div class="np__station" id="npStation" hidden></div>
         </div>
         <div class="np__lyrics" id="npLyrics"><div class="lyric-empty">还没有正在播放的歌曲</div></div>
         <div class="np__bottom">

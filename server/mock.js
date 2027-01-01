@@ -302,6 +302,15 @@ const routes = {
     };
   },
 
+  // 私人 FM：离线模式从内置曲库挑一批歌，结构对齐网易云 /personal_fm
+  '/personal_fm': async () => {
+    const data = [];
+    for (const p of PLAYLISTS.slice(0, 5)) {
+      for (const t of buildTracks(p.id, 6)) data.push(t);
+    }
+    return { code: 200, data };
+  },
+
   // 每日推荐（离线用示例曲库凑一份，保证首屏在断网时也不空）
   // 键名与上游一致：/recommend/songs 与 /recommend/resource 都返回 recommend 数组
   '/recommend/songs': async () => {

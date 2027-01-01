@@ -19,6 +19,7 @@ import { applyLang, currentLang, tpl, tr } from './i18n.js';
 import { accountState, refreshAccount, paintAccount, openAccountMenu, openLoginModal } from './account.js';
 import { library } from './library.js';
 import { paletteFor, applyPalette, clearPalette, paletteEnabled } from './palette.js';
+import * as radio from './radio.js';
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -69,6 +70,7 @@ let searchTimer = null;
 const routes = {
   discover: renderDiscover,
   hall: renderHall,
+  radio: renderRadio,
   search: renderSearch,
   local: renderLocal,
   mine: renderMine,
@@ -242,9 +244,10 @@ async function renderDiscover(token) {
   const hero = el('div', { class: 'hero reveal' }, [
     el('div', { class: 'hero__body' }, [
       el('div', { class: 'hero__big', html: '在<em>深夜</em><br>听见自己' }),
-      el('p', { class: 'hero__desc', text: '聚合精选歌单，一键播放；打开声场面板，实时频谱、图形均衡器与睡眠定时都已就位。' }),
+      el('p', { class: 'hero__desc', text: '聚合精选歌单与十二个主题电台；打开声场面板，实时频谱、图形均衡器与睡眠定时都已就位。' }),
       el('div', { class: 'hero__cta' }, [
         el('button', { class: 'btn-primary', onclick: playRandom }, [icon('shuffle'), '随机来一首']),
+        el('button', { class: 'btn-ghost', onclick: () => navigate('radio') }, [icon('radio'), '打开电台']),
         el('button', { class: 'btn-ghost', onclick: () => navigate('hall') }, [icon('hall'), '浏览音乐馆']),
       ]),
     ]),
@@ -259,6 +262,18 @@ async function renderDiscover(token) {
     ]),
   ]);
   view.appendChild(hero);
+
+  // 电台精选：把「调频」放到首屏，点卡片直接进入电台并开始播放
+  const radioSec = el('section', { class: 'section reveal' }, [
+    el('div', { class: 'section__head' }, [
+      el('div', { class: 'section__title', html: '为你调频 <span class="section__sub">选一个频率，连续听下去</span>' }),
+      el('button', { class: 'section__more', onclick: () => navigate('radio') }, ['全部电台', icon('chevron-right')]),
+    ]),
+  ]);
+  const radioRow = el('div', { class: 'discover-radio' });
+  radio.renderDiscoverStations(radioRow, { navigate });
+  radioSec.appendChild(radioRow);
+  view.appendChild(radioSec);
 
   // 每日推荐：登录时给个性化推荐，未登录降级到推荐新歌，离线也能出内容
   const daily = el('section', { class: 'section reveal' });
@@ -496,6 +511,17 @@ async function paintHall(body, token) {
       actions: [el('button', { class: 'btn', onclick: () => paintHall(body, ++routeToken) }, [icon('refresh'), '重试'])],
     }));
   }
+}
+
+/* ---------------- 视图：电台 ---------------- */
+async function renderRadio(token) {
+  radio.renderRadioView(view, {
+    isCurrent: () => token === routeToken,
+    openTrackMenu: (t, i, pos, scope) => openTrackMenu(t, i, pos, { scope }),
+    addQueue: addQueueWithToast,
+    download: store.get('downloadEnabled') ? (t) => downloadTrack(t) : null,
+  });
+  applyLang(currentLang(), view);
 }
 
 /* ---------------- 视图：搜索 ---------------- */
@@ -2933,15 +2959,6 @@ async function playRandom() {
   }
 }
 
-async function openMood(keyword) {
-  const pill = document.querySelector(`.pill[data-mood="${keyword}"]`);
-  pill?.classList.add('is-loading');
-  setTimeout(() => pill?.classList.remove('is-loading'), 1600);
-  applySearch(keyword, 1000);
-  store.pushSearchHistory(keyword);
-  toast(`正在打开「${keyword}」电台…`);
-}
-
 /* ---------------- 播放器事件 → UI ---------------- */
 let beatAnalysisKey = '';
 function scheduleBeatAnalysis() {
@@ -3130,7 +3147,7 @@ function updateNowPlaying(t) {
   setCover($('pbCover'), key, t.albumPic);
   $('pbTitle').textContent = t.name;
   $('pbArtist').textContent = t.artist || '未知艺人';
-  $('titleNp').textContent = `${t.name} — ${t.artist || '未知艺人'}`;
+  paintTitlebar();
   setCover($('npCover'), key, t.albumPic);
   applyLyricBg(t);
   updateAppBackdrop(t);
@@ -3145,6 +3162,46 @@ function updateNowPlaying(t) {
   markNowPlayingLink($('npAlbum'), 'album', t.albumId);
   updateFavButtons();
   updateHeroNow(t);
+}
+
+function paintTitlebar() {
+  const node = $('titleNp');
+  if (!node) return;
+  const st = radio.activeStation();
+  const t = player.current;
+  if (st) node.textContent = t ? `${st.name} · ${t.name} — ${t.artist || '未知艺人'}` : `FM ${st.freq.toFixed(1)} ${st.name}`;
+  else node.textContent = t ? `${t.name} — ${t.artist || '未知艺人'}` : '未在播放';
+}
+
+function syncRadioChrome() {
+  const st = radio.activeStation();
+  const chip = $('pbStation');
+  const chipText = $('pbStationText');
+  if (chip && chipText) {
+    chip.hidden = !st;
+    if (st) {
+      chipText.textContent = `FM ${st.freq.toFixed(1)} · ${st.name}`;
+      chip.style.setProperty('--st-a', st.a);
+      chip.style.setProperty('--st-b', st.b);
+      chip.title = `打开电台 · ${st.name}`;
+    }
+  }
+  const npStation = $('npStation');
+  if (npStation) {
+    npStation.hidden = !st;
+    npStation.textContent = st ? `FM ${st.freq.toFixed(1)} · ${st.name}` : '';
+    if (st) {
+      npStation.style.setProperty('--st-a', st.a);
+      npStation.style.setProperty('--st-b', st.b);
+    }
+  }
+  document.body.classList.toggle('is-radio-mode', !!st);
+  document.body.style.setProperty('--radio-a', st ? st.a : '');
+  document.body.style.setProperty('--radio-b', st ? st.b : '');
+  const nav = document.querySelector('.nav__item[data-route="radio"]');
+  if (nav) nav.classList.toggle('is-live', !!st && radio.isRadioPlaying());
+  radio.paintQuickPresets();
+  paintTitlebar();
 }
 
 function markNowPlayingLink(node, kind, id) {
@@ -3944,7 +4001,9 @@ function bindControls() {
   }
 
   document.querySelectorAll('.nav__item').forEach((b) => b.addEventListener('click', () => navigate(b.dataset.route)));
-  document.querySelectorAll('.pill').forEach((b) => b.addEventListener('click', () => openMood(b.dataset.mood)));
+  document.querySelectorAll('.preset[data-station]').forEach((b) => b.addEventListener('click', () => radio.toggleStation(b.dataset.station)));
+  $('radioAllBtn')?.addEventListener('click', () => navigate('radio'));
+  $('pbStation')?.addEventListener('click', () => navigate('radio'));
 
   // 侧边栏账号：未登录时点击 = 打开扫码登录，已登录时点击 = 账号菜单
   const accountBtn = $('accountBtn');
@@ -4611,7 +4670,11 @@ async function boot() {
   });
 
   setupStage();
+  radio.initRadio({ player });
+  window.addEventListener('guman:radiochange', syncRadioChrome);
+  window.addEventListener('guman:playmodechange', () => { applyShuffleUI(); applyRepeatUI(); });
   bindControls();
+  syncRadioChrome();
   scrollAwareHover();
   playerbarSpotlight();
   bindKeys();
@@ -4775,4 +4838,4 @@ boot();
 // 调试/自动化测试钩子（控制台与 Playwright 可用）
 // 调试钩子：仅开发模式（npm start / GUMAN_DEBUG=1）或无 Electron 的浏览器测试环境暴露；
 // 生产打包后 window.gm.devMode === false，player/store/api 句柄不再挂到 window 上。
-if (!window.gm || window.gm.devMode) window.__guman = { player, store, api };
+if (!window.gm || window.gm.devMode) window.__guman = { player, store, api, radio };

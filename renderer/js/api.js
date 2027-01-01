@@ -179,6 +179,7 @@ export const api = {
   artistTop: (id) => memo('artist:' + id, () => request('/artists', { id })),
   artistAlbums: (id, limit = 50, offset = 0) =>
     memo(`artistalbums:${id}:${limit}:${offset}`, () => request('/artist/album', { id, limit, offset })),
+  personalFm: () => request('/personal_fm', { timestamp: Date.now() }, { timeout: 12000 }),
   recommendSongs: () => memo('rec:songs', () => request('/recommend/songs')),
   recommendResource: () => memo('rec:resource', () => request('/recommend/resource')),
   personalizedNewsong: () => memo('rec:newsong', () => request('/personalized/newsong')),
