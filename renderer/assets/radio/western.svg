@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#4c1d95"/>
+    <stop offset=".52" stop-color="#0b1220"/>
+    <stop offset="1" stop-color="#05070c"/>
+  </linearGradient>
+  <radialGradient id="glow" cx=".5" cy=".42" r=".62">
+    <stop offset="0" stop-color="#a78bfa" stop-opacity=".55"/>
+    <stop offset=".55" stop-color="#a78bfa" stop-opacity=".14"/>
+    <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="orb" cx=".38" cy=".34" r=".72">
+    <stop offset="0" stop-color="#fff"/>
+    <stop offset=".32" stop-color="#a78bfa"/>
+    <stop offset="1" stop-color="#4c1d95"/>
+  </radialGradient>
+  <linearGradient id="vignette" x1="0" y1="0" x2="0" y2="1">
+    <stop offset=".55" stop-color="#000" stop-opacity="0"/>
+    <stop offset="1" stop-color="#000" stop-opacity=".62"/>
+  </linearGradient>
+  <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+    <circle cx="1.5" cy="1.5" r="1" fill="#fff" opacity=".16"/>
+  </pattern>
+  <filter id="soft"><feGaussianBlur stdDeviation="12"/></filter>
+  <filter id="blur6"><feGaussianBlur stdDeviation="6"/></filter>
+<linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#c084fc"/></linearGradient></defs>
+<rect width="600" height="600" fill="url(#bg)"/>
+<circle cx="300" cy="300" r="310" fill="url(#glow)"/>
+<rect width="600" height="600" fill="url(#dots)" opacity=".38"/>
+
+<circle cx="300" cy="172" r="86" fill="url(#orb)"/>
+<g clip-path="url(#ballClip)" fill="none" stroke="#1b0b38" stroke-opacity=".55" stroke-width="3">
+  <ellipse cx="300" cy="172" rx="86" ry="28"/><ellipse cx="300" cy="172" rx="86" ry="58"/>
+  <ellipse cx="300" cy="172" rx="28" ry="86"/><ellipse cx="300" cy="172" rx="58" ry="86"/>
+</g>
+<clipPath id="ballClip"><circle cx="300" cy="172" r="86"/></clipPath>
+<path d="M160 106 C162.4 119.6 162.4 119.6 176 122 C162.4 124.4 162.4 124.4 160 138 C157.6 124.4 157.6 124.4 144 122 C157.6 119.6 157.6 119.6 160 106Z" fill="#fff" opacity="0.9"/>
+<path d="M452 128 C453.8 138.2 453.8 138.2 464 140 C453.8 141.8 453.8 141.8 452 152 C450.2 141.8 450.2 141.8 440 140 C450.2 138.2 450.2 138.2 452 128Z" fill="#f0abfc" opacity="0.9"/>
+<path d="M486 229 C487.35 236.65 487.35 236.65 495 238 C487.35 239.35 487.35 239.35 486 247 C484.65 239.35 484.65 239.35 477 238 C484.65 236.65 484.65 236.65 486 229Z" fill="#fff" opacity="0.7"/>
+<g fill="#0a0718">
+  <rect x="0" y="316" width="70" height="124"/><rect x="82" y="276" width="58" height="164"/>
+  <rect x="152" y="336" width="76" height="104"/><rect x="238" y="292" width="60" height="148"/>
+  <rect x="310" y="258" width="72" height="182"/><rect x="394" y="322" width="68" height="118"/>
+  <rect x="474" y="282" width="60" height="158"/><rect x="546" y="334" width="54" height="106"/>
+</g>
+<g fill="none" stroke="#a78bfa" stroke-width="3" opacity=".75">
+  <path d="M18 304h34M98 264h26M168 324h44M252 280h30M326 246h40M408 310h40M488 270h32"/>
+</g>
+<path d="M0 440 H600 V600 H0Z" fill="#080514"/>
+<g stroke="#c084fc" stroke-opacity=".55" stroke-width="2">
+  <path d="M300 440 L60 600M300 440 L160 600M300 440 L240 600M300 440 L360 600M300 440 L440 600M300 440 L540 600"/>
+  <path d="M0 460 H600M0 492 H600M0 532 H600M0 582 H600"/>
+</g>
+<rect x="0" y="438" width="600" height="4" fill="#f0abfc" opacity=".6"/>
+<rect width="600" height="600" fill="url(#vignette)"/>
+<rect x="10" y="10" width="580" height="580" rx="38" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>
+</svg>

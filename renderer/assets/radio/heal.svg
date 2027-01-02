@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0284c7"/>
+    <stop offset=".52" stop-color="#0b1220"/>
+    <stop offset="1" stop-color="#05070c"/>
+  </linearGradient>
+  <radialGradient id="glow" cx=".5" cy=".42" r=".62">
+    <stop offset="0" stop-color="#5eead4" stop-opacity=".55"/>
+    <stop offset=".55" stop-color="#5eead4" stop-opacity=".14"/>
+    <stop offset="1" stop-color="#5eead4" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="orb" cx=".38" cy=".34" r=".72">
+    <stop offset="0" stop-color="#fff"/>
+    <stop offset=".32" stop-color="#5eead4"/>
+    <stop offset="1" stop-color="#0284c7"/>
+  </radialGradient>
+  <linearGradient id="vignette" x1="0" y1="0" x2="0" y2="1">
+    <stop offset=".55" stop-color="#000" stop-opacity="0"/>
+    <stop offset="1" stop-color="#000" stop-opacity=".62"/>
+  </linearGradient>
+  <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+    <circle cx="1.5" cy="1.5" r="1" fill="#fff" opacity=".16"/>
+  </pattern>
+  <filter id="soft"><feGaussianBlur stdDeviation="12"/></filter>
+  <filter id="blur6"><feGaussianBlur stdDeviation="6"/></filter>
+</defs>
+<rect width="600" height="600" fill="url(#bg)"/>
+<circle cx="300" cy="300" r="310" fill="url(#glow)"/>
+<rect width="600" height="600" fill="url(#dots)" opacity=".38"/>
+
+<circle cx="300" cy="265" r="124" fill="url(#orb)"/>
+<circle cx="300" cy="265" r="158" fill="none" stroke="#c8fbff" stroke-opacity=".28" stroke-width="2"/>
+<circle cx="300" cy="265" r="200" fill="none" stroke="#c8fbff" stroke-opacity=".14" stroke-width="2"/>
+<g stroke="#eaffff" stroke-opacity=".36" stroke-width="2.5" stroke-linecap="round">
+  <path d="M300 104v34M300 392v34M139 265h34M427 265h34M186 151l24 24M390 355l24 24M414 151l-24 24M210 355l-24 24"/>
+</g>
+<path d="M0 360 Q75 334 150 360 T300 360 T450 360 T600 360 V600 H0Z" fill="#0a607e" opacity=".65"/>
+<path d="M0 400 Q80 368 160 400 T320 400 T480 400 T640 400 V600 H0Z" fill="#07485f" opacity=".8"/>
+<path d="M0 444 Q90 412 180 444 T360 444 T540 444 T720 444 V600 H0Z" fill="#052e40" opacity=".92"/>
+<path d="M0 496 Q100 464 200 496 T400 496 T600 496 V600 H0Z" fill="#031d2a"/>
+<g stroke="#9deeff" stroke-opacity=".55" stroke-width="3" fill="none" stroke-linecap="round">
+  <path d="M140 428 q58 -16 116 0"/><path d="M342 460 q58 -16 116 0"/><path d="M214 510 q68 -18 136 0"/>
+</g>
+<rect width="600" height="600" fill="url(#vignette)"/>
+<rect x="10" y="10" width="580" height="580" rx="38" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>
+</svg>

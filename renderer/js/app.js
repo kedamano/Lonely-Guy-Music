@@ -3177,10 +3177,15 @@ function syncRadioChrome() {
   const st = radio.activeStation();
   const chip = $('pbStation');
   const chipText = $('pbStationText');
+  const chipCover = $('pbStationCover');
   if (chip && chipText) {
     chip.hidden = !st;
     if (st) {
       chipText.textContent = `FM ${st.freq.toFixed(1)} · ${st.name}`;
+      if (chipCover) {
+        const coverSrc = radio.stationCoverUrl(st);
+        if (chipCover.getAttribute('src') !== coverSrc) chipCover.src = coverSrc;
+      }
       chip.style.setProperty('--st-a', st.a);
       chip.style.setProperty('--st-b', st.b);
       chip.title = `打开电台 · ${st.name}`;

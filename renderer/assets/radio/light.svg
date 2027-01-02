@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0e7490"/>
+    <stop offset=".52" stop-color="#0b1220"/>
+    <stop offset="1" stop-color="#05070c"/>
+  </linearGradient>
+  <radialGradient id="glow" cx=".5" cy=".42" r=".62">
+    <stop offset="0" stop-color="#67e8f9" stop-opacity=".55"/>
+    <stop offset=".55" stop-color="#67e8f9" stop-opacity=".14"/>
+    <stop offset="1" stop-color="#67e8f9" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="orb" cx=".38" cy=".34" r=".72">
+    <stop offset="0" stop-color="#fff"/>
+    <stop offset=".32" stop-color="#67e8f9"/>
+    <stop offset="1" stop-color="#0e7490"/>
+  </radialGradient>
+  <linearGradient id="vignette" x1="0" y1="0" x2="0" y2="1">
+    <stop offset=".55" stop-color="#000" stop-opacity="0"/>
+    <stop offset="1" stop-color="#000" stop-opacity=".62"/>
+  </linearGradient>
+  <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+    <circle cx="1.5" cy="1.5" r="1" fill="#fff" opacity=".16"/>
+  </pattern>
+  <filter id="soft"><feGaussianBlur stdDeviation="12"/></filter>
+  <filter id="blur6"><feGaussianBlur stdDeviation="6"/></filter>
+</defs>
+<rect width="600" height="600" fill="url(#bg)"/>
+<circle cx="300" cy="300" r="310" fill="url(#glow)"/>
+<rect width="600" height="600" fill="url(#dots)" opacity=".38"/>
+
+<circle cx="424" cy="170" r="84" fill="url(#orb)" opacity=".85"/>
+<g fill="#fff" opacity=".18">
+  <ellipse cx="150" cy="176" rx="86" ry="24"/><ellipse cx="198" cy="164" rx="54" ry="20"/>
+  <ellipse cx="460" cy="242" rx="70" ry="20"/><ellipse cx="420" cy="234" rx="40" ry="15"/>
+</g>
+<g fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="3.5" stroke-linecap="round">
+  <path d="M96 250 q16 -18 32 0 q16 -18 32 0"/>
+  <path d="M188 214 q12 -14 24 0 q12 -14 24 0"/>
+  <path d="M426 300 q14 -16 28 0 q14 -16 28 0"/>
+</g>
+<path d="M0 360 Q75 332 150 360 T300 360 T450 360 T600 360 V600 H0Z" fill="#0b6a7e" opacity=".55"/>
+<path d="M0 402 Q85 368 170 402 T340 402 T510 402 T680 402 V600 H0Z" fill="#07566a" opacity=".72"/>
+<path d="M0 448 Q95 414 190 448 T380 448 T570 448 T760 448 V600 H0Z" fill="#053c4d" opacity=".88"/>
+<path d="M0 500 Q110 464 220 500 T440 500 T660 500 V600 H0Z" fill="#032734"/>
+<g stroke="#d5faff" stroke-opacity=".55" stroke-width="3" fill="none" stroke-linecap="round">
+  <path d="M110 430 q62 -16 124 0"/><path d="M360 466 q62 -16 124 0"/><path d="M198 520 q74 -18 148 0"/>
+</g>
+<rect width="600" height="600" fill="url(#vignette)"/>
+<rect x="10" y="10" width="580" height="580" rx="38" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>
+</svg>

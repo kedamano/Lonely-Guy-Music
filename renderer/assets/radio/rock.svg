@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#be123c"/>
+    <stop offset=".52" stop-color="#0b1220"/>
+    <stop offset="1" stop-color="#05070c"/>
+  </linearGradient>
+  <radialGradient id="glow" cx=".5" cy=".42" r=".62">
+    <stop offset="0" stop-color="#fb7185" stop-opacity=".55"/>
+    <stop offset=".55" stop-color="#fb7185" stop-opacity=".14"/>
+    <stop offset="1" stop-color="#fb7185" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="orb" cx=".38" cy=".34" r=".72">
+    <stop offset="0" stop-color="#fff"/>
+    <stop offset=".32" stop-color="#fb7185"/>
+    <stop offset="1" stop-color="#be123c"/>
+  </radialGradient>
+  <linearGradient id="vignette" x1="0" y1="0" x2="0" y2="1">
+    <stop offset=".55" stop-color="#000" stop-opacity="0"/>
+    <stop offset="1" stop-color="#000" stop-opacity=".62"/>
+  </linearGradient>
+  <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+    <circle cx="1.5" cy="1.5" r="1" fill="#fff" opacity=".16"/>
+  </pattern>
+  <filter id="soft"><feGaussianBlur stdDeviation="12"/></filter>
+  <filter id="blur6"><feGaussianBlur stdDeviation="6"/></filter>
+<linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#ffb3bd"/><stop offset="1" stop-color="#ff5470"/></linearGradient></defs>
+<rect width="600" height="600" fill="url(#bg)"/>
+<circle cx="300" cy="300" r="310" fill="url(#glow)"/>
+<rect width="600" height="600" fill="url(#dots)" opacity=".38"/>
+
+<polygon points="0,0 230,0 410,600 150,600" fill="#ff6b81" opacity=".1"/>
+<polygon points="600,0 370,0 190,600 450,600" fill="#ff6b81" opacity=".08"/>
+<circle cx="300" cy="300" r="190" fill="#ff5470" opacity=".16" filter="url(#soft)"/>
+<g fill="#ffb0ba"><circle cx="50.0" cy="471.0" r="3.5" opacity="0.45"/><circle cx="50.4" cy="408.4" r="1.4" opacity="0.69"/><circle cx="50.8" cy="345.8" r="2.3" opacity="0.44"/><circle cx="51.2" cy="543.1" r="3.2" opacity="0.68"/><circle cx="51.5" cy="480.5" r="4.1" opacity="0.42"/><circle cx="51.9" cy="417.9" r="1.9" opacity="0.67"/><circle cx="52.3" cy="355.3" r="2.8" opacity="0.41"/><circle cx="52.7" cy="552.7" r="3.7" opacity="0.66"/><circle cx="53.1" cy="490.1" r="1.6" opacity="0.40"/><circle cx="53.4" cy="427.4" r="2.5" opacity="0.65"/><circle cx="53.8" cy="364.8" r="3.3" opacity="0.39"/><circle cx="54.2" cy="302.2" r="1.2" opacity="0.64"/><circle cx="54.6" cy="499.6" r="2.1" opacity="0.38"/><circle cx="55.0" cy="437.0" r="3.0" opacity="0.63"/><circle cx="55.3" cy="374.4" r="3.9" opacity="0.37"/><circle cx="55.7" cy="311.7" r="1.8" opacity="0.61"/><circle cx="56.1" cy="509.1" r="2.6" opacity="0.36"/><circle cx="56.5" cy="446.5" r="3.5" opacity="0.60"/><circle cx="56.9" cy="383.9" r="1.4" opacity="0.35"/><circle cx="57.2" cy="321.3" r="2.3" opacity="0.59"/><circle cx="57.6" cy="518.7" r="3.2" opacity="0.34"/><circle cx="58.0" cy="456.0" r="4.0" opacity="0.58"/><circle cx="58.4" cy="393.4" r="1.9" opacity="0.33"/><circle cx="58.7" cy="330.8" r="2.8" opacity="0.57"/><circle cx="59.1" cy="528.2" r="3.7" opacity="0.32"/><circle cx="59.5" cy="465.6" r="1.6" opacity="0.56"/></g>
+<path d="M0 522 L78 500 L140 526 L212 488 L292 516 L362 480 L442 510 L522 484 L600 512 V600 H0Z" fill="#1c0911"/>
+<polygon points="334,72 242,278 308,278 236,474 396,238 322,238 408,72" fill="url(#bolt)" stroke="#fff" stroke-opacity=".4" stroke-width="3"/>
+<g stroke="#fff" stroke-opacity=".42" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M92 548 l20 -42 l20 42 l20 -58 l20 58 l20 -34 l20 34 l20 -48 l20 48"/>
+</g>
+<g fill="none" stroke="#ff8fa0" stroke-opacity=".25" stroke-width="2">
+  <circle cx="300" cy="300" r="236"/><circle cx="300" cy="300" r="262"/>
+</g>
+<rect width="600" height="600" fill="url(#vignette)"/>
+<rect x="10" y="10" width="580" height="580" rx="38" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>
+</svg>

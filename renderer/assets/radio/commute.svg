@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#ea580c"/>
+    <stop offset=".52" stop-color="#0b1220"/>
+    <stop offset="1" stop-color="#05070c"/>
+  </linearGradient>
+  <radialGradient id="glow" cx=".5" cy=".42" r=".62">
+    <stop offset="0" stop-color="#fbbf24" stop-opacity=".55"/>
+    <stop offset=".55" stop-color="#fbbf24" stop-opacity=".14"/>
+    <stop offset="1" stop-color="#fbbf24" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="orb" cx=".38" cy=".34" r=".72">
+    <stop offset="0" stop-color="#fff"/>
+    <stop offset=".32" stop-color="#fbbf24"/>
+    <stop offset="1" stop-color="#ea580c"/>
+  </radialGradient>
+  <linearGradient id="vignette" x1="0" y1="0" x2="0" y2="1">
+    <stop offset=".55" stop-color="#000" stop-opacity="0"/>
+    <stop offset="1" stop-color="#000" stop-opacity=".62"/>
+  </linearGradient>
+  <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+    <circle cx="1.5" cy="1.5" r="1" fill="#fff" opacity=".16"/>
+  </pattern>
+  <filter id="soft"><feGaussianBlur stdDeviation="12"/></filter>
+  <filter id="blur6"><feGaussianBlur stdDeviation="6"/></filter>
+</defs>
+<rect width="600" height="600" fill="url(#bg)"/>
+<circle cx="300" cy="300" r="310" fill="url(#glow)"/>
+<rect width="600" height="600" fill="url(#dots)" opacity=".38"/>
+
+<circle cx="300" cy="330" r="112" fill="url(#orb)"/>
+<circle cx="300" cy="330" r="150" fill="none" stroke="#ffe6a8" stroke-opacity=".22" stroke-width="2"/>
+<path d="M0 350 L600 350 V600 H0Z" fill="#1c1006" opacity=".55"/>
+<g fill="#120a06">
+  <rect x="0" y="300" width="86" height="300"/><rect x="96" y="250" width="70" height="350"/>
+  <rect x="176" y="330" width="64" height="270"/><rect x="360" y="300" width="70" height="300"/>
+  <rect x="440" y="242" width="76" height="358"/><rect x="526" y="318" width="74" height="282"/>
+</g>
+<g fill="#ffcf80" opacity=".8">
+  <rect x="18" y="330" width="12" height="18"/><rect x="52" y="370" width="12" height="18"/>
+  <rect x="112" y="282" width="12" height="18"/><rect x="138" y="322" width="12" height="18"/>
+  <rect x="194" y="362" width="12" height="18"/><rect x="376" y="332" width="12" height="18"/>
+  <rect x="462" y="276" width="12" height="18"/><rect x="488" y="316" width="12" height="18"/>
+  <rect x="546" y="350" width="12" height="18"/>
+</g>
+<polygon points="258,350 342,350 560,600 40,600" fill="#130b07"/>
+<g fill="#ffd27a" opacity=".9">
+  <polygon points="296,372 304,372 305,400 295,400"/>
+  <polygon points="293,432 307,432 310,484 290,484"/>
+  <polygon points="286,530 314,530 320,600 280,600"/>
+</g>
+<g fill="none" stroke-linecap="round">
+  <path d="M36 574 C148 492 202 432 274 366" stroke="#ffe2a3" stroke-width="4" opacity=".65"/>
+  <path d="M64 590 C164 512 216 450 284 372" stroke="#ffb347" stroke-width="3" opacity=".5"/>
+  <path d="M564 574 C452 492 398 432 326 366" stroke="#ffe2a3" stroke-width="4" opacity=".5"/>
+</g>
+<rect width="600" height="600" fill="url(#vignette)"/>
+<rect x="10" y="10" width="580" height="580" rx="38" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>
+</svg>

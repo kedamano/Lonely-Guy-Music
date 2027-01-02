@@ -92,6 +92,10 @@ export function stationById(id) {
   return STATIONS.find((s) => s.id === id) || null;
 }
 
+export function stationCoverUrl(st) {
+  return `./assets/radio/${st.id}.svg`;
+}
+
 function readSaved() {
   try {
     const raw = JSON.parse(localStorage.getItem(LS_KEY) || '{}');
@@ -576,8 +580,13 @@ function buildStationCard(st, { compact = false, onCard, onPlay, onFav } = {}) {
 
   const wave = el('span', { class: 'station-card__wave', 'aria-hidden': 'true' },
     Array.from({ length: 5 }, () => el('i')));
+  const coverImg = el('img', {
+    class: 'station-card__cover', src: stationCoverUrl(st), alt: '',
+    decoding: 'async', draggable: 'false',
+  });
+  coverImg.addEventListener('error', () => coverImg.remove());
   const art = el('div', { class: 'station-card__art' }, [
-    el('div', { class: 'station-card__orb', 'aria-hidden': 'true' }),
+    coverImg,
     el('div', { class: 'station-card__freq', text: `FM ${st.freq.toFixed(1)}` }),
     el('div', { class: 'station-card__wave-wrap', 'aria-hidden': 'true' }, [wave]),
     el('button', {
@@ -729,7 +738,8 @@ function buildTuner() {
     el('div', { class: 'tuner__dialwrap' }, [dial]),
     presets,
   ]);
-  const node = el('section', { class: 'tuner reveal', style: `--st-a:${station.a};--st-b:${station.b}` }, [
+  const node = el('section', { class: 'tuner reveal', style: `--st-a:${station.a};--st-b:${station.b};--st-cover:url("${stationCoverUrl(station)}")` }, [
+    el('div', { class: 'tuner__bg', 'aria-hidden': 'true' }),
     el('div', { class: 'tuner__glow', 'aria-hidden': 'true' }),
     main,
     visual,
@@ -753,6 +763,7 @@ function paintTuner(t) {
 
   t.node.style.setProperty('--st-a', st.a);
   t.node.style.setProperty('--st-b', st.b);
+  t.node.style.setProperty('--st-cover', `url("${stationCoverUrl(st)}")`);
   t.node.classList.toggle('is-live', active);
   t.node.classList.toggle('is-playing', playing);
   t.node.classList.toggle('is-loading', loading);
@@ -843,7 +854,7 @@ function paintRecent() {
       onclick: () => selectStation(st.id),
       title: `${tr(st.name)} · FM ${st.freq.toFixed(1)}`,
     }, [
-      el('i', { 'aria-hidden': 'true' }),
+      el('img', { class: 'radio-recent__cover', src: stationCoverUrl(st), alt: '', decoding: 'async' }),
       el('span', { text: tr(st.name) }),
       el('small', { text: `FM ${st.freq.toFixed(1)}` }),
     ]);

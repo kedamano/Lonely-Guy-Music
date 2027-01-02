@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#9a3412"/>
+    <stop offset=".52" stop-color="#0b1220"/>
+    <stop offset="1" stop-color="#05070c"/>
+  </linearGradient>
+  <radialGradient id="glow" cx=".5" cy=".42" r=".62">
+    <stop offset="0" stop-color="#fdba74" stop-opacity=".55"/>
+    <stop offset=".55" stop-color="#fdba74" stop-opacity=".14"/>
+    <stop offset="1" stop-color="#fdba74" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="orb" cx=".38" cy=".34" r=".72">
+    <stop offset="0" stop-color="#fff"/>
+    <stop offset=".32" stop-color="#fdba74"/>
+    <stop offset="1" stop-color="#9a3412"/>
+  </radialGradient>
+  <linearGradient id="vignette" x1="0" y1="0" x2="0" y2="1">
+    <stop offset=".55" stop-color="#000" stop-opacity="0"/>
+    <stop offset="1" stop-color="#000" stop-opacity=".62"/>
+  </linearGradient>
+  <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+    <circle cx="1.5" cy="1.5" r="1" fill="#fff" opacity=".16"/>
+  </pattern>
+  <filter id="soft"><feGaussianBlur stdDeviation="12"/></filter>
+  <filter id="blur6"><feGaussianBlur stdDeviation="6"/></filter>
+</defs>
+<rect width="600" height="600" fill="url(#bg)"/>
+<circle cx="300" cy="300" r="310" fill="url(#glow)"/>
+<rect width="600" height="600" fill="url(#dots)" opacity=".38"/>
+
+<rect x="46" y="36" width="508" height="376" rx="26" fill="#1c100a" opacity=".38" stroke="#ffd6ad" stroke-opacity=".2" stroke-width="2"/>
+<g stroke="#ffd6ad" stroke-opacity=".22" stroke-width="2" stroke-linecap="round">
+  <path d="M90 70l-24 70M160 60l-30 90M250 74l-26 76M360 60l-30 92M470 70l-28 82M530 110l-18 54"/>
+</g>
+<g fill="#ffd6ad"><circle cx="2.2" cy="346.3" r="3.63" fill="#fff" opacity="0.36"/><circle cx="560.0" cy="98.9" r="1.14" fill="#fff" opacity="0.80"/><circle cx="569.2" cy="132.1" r="2.74" fill="#fff" opacity="0.74"/><circle cx="230.8" cy="145.0" r="1.21" fill="#fff" opacity="0.64"/><circle cx="66.8" cy="247.8" r="2.60" fill="#fff" opacity="0.64"/><circle cx="381.5" cy="201.0" r="1.99" fill="#fff" opacity="0.49"/><circle cx="326.8" cy="115.0" r="1.67" fill="#fff" opacity="0.95"/><circle cx="561.4" cy="138.2" r="3.19" fill="#fff" opacity="0.95"/><circle cx="369.2" cy="166.7" r="2.96" fill="#fff" opacity="0.71"/><circle cx="583.7" cy="140.8" r="3.25" fill="#fff" opacity="0.39"/><circle cx="213.2" cy="294.4" r="1.87" fill="#fff" opacity="0.85"/><circle cx="519.1" cy="130.5" r="2.30" fill="#fff" opacity="0.77"/><circle cx="267.8" cy="224.9" r="0.66" fill="#fff" opacity="0.36"/><circle cx="595.1" cy="204.3" r="1.33" fill="#fff" opacity="0.60"/><circle cx="89.8" cy="298.8" r="1.41" fill="#fff" opacity="0.67"/><circle cx="55.0" cy="249.1" r="1.19" fill="#fff" opacity="0.51"/><circle cx="425.1" cy="258.9" r="1.80" fill="#fff" opacity="0.79"/><circle cx="238.2" cy="280.7" r="3.43" fill="#fff" opacity="0.91"/><circle cx="303.3" cy="182.4" r="2.34" fill="#fff" opacity="0.80"/><circle cx="120.9" cy="236.9" r="2.89" fill="#fff" opacity="0.81"/></g>
+<rect x="0" y="462" width="600" height="138" fill="#2a170d"/>
+<ellipse cx="300" cy="470" rx="154" ry="28" fill="#3d2414"/>
+<path d="M214 366 H386 L366 452 Q300 482 234 452 Z" fill="#f1d5b4"/>
+<ellipse cx="300" cy="370" rx="86" ry="20" fill="#6b3a1e"/>
+<path d="M382 390 a34 34 0 0 1 0 62" fill="none" stroke="#f1d5b4" stroke-width="13" stroke-linecap="round"/>
+<g fill="none" stroke="#ffe1bf" stroke-opacity=".55" stroke-width="5" stroke-linecap="round" filter="url(#blur6)">
+  <path d="M262 340 C244 306 278 292 262 256"/>
+  <path d="M300 332 C282 296 318 280 300 240"/>
+  <path d="M338 340 C320 306 354 292 338 256"/>
+</g>
+<g fill="#ffcf94" opacity=".5">
+  <circle cx="108" cy="160" r="18"/><circle cx="500" cy="250" r="26"/><circle cx="458" cy="140" r="10"/>
+</g>
+<rect width="600" height="600" fill="url(#vignette)"/>
+<rect x="10" y="10" width="580" height="580" rx="38" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>
+</svg>

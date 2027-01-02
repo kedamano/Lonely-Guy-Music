@@ -3100,17 +3100,20 @@ body.stage-open .alertdock {
 }
 .station-card:focus-visible { outline: 2px solid var(--st-a); outline-offset: 2px; }
 .station-card__art {
-  position: relative; height: 128px; margin: 10px 10px 0; border-radius: 13px; overflow: hidden;
-  background:
-    radial-gradient(120% 120% at 20% 10%, color-mix(in srgb, var(--st-a) 55%, transparent), transparent 58%),
-    linear-gradient(135deg, color-mix(in srgb, var(--st-b) 65%, #0a1018), color-mix(in srgb, var(--st-a) 22%, #070b11));
+  position: relative; aspect-ratio: 16 / 10; height: auto; margin: 10px 10px 0; border-radius: 13px; overflow: hidden;
+  background: #0a1018;
 }
-.station-card__art::before {
-  content: ""; position: absolute; inset: 0; opacity: .25;
-  background-image: radial-gradient(rgba(255, 255, 255, .18) 1px, transparent 1px); background-size: 14px 14px;
-  mask-image: linear-gradient(135deg, #000, transparent 75%);
+.station-card__cover {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
+  transition: transform 600ms var(--ease), filter var(--dur);
 }
-.station-card__art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 42%, rgba(4, 7, 12, .58)); }
+.station-card:hover .station-card__cover { transform: scale(1.055); }
+.station-card__art::before { display: none; }
+.station-card__art::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(4, 7, 12, .02) 0%, rgba(4, 7, 12, .12) 48%, rgba(4, 7, 12, .72) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1);
+}
 .station-card__orb {
   position: absolute; right: -20px; top: -30px; width: 130px; height: 130px; border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, .16);
@@ -3176,7 +3179,7 @@ body.stage-open .alertdock {
 
 /* 发现页紧凑电台卡片 */
 .station-card--compact { flex-direction: row; align-items: center; gap: 12px; padding: 10px; border-radius: 16px; }
-.station-card--compact .station-card__art { width: 72px; height: 72px; margin: 0; flex: none; border-radius: 13px; }
+.station-card--compact .station-card__art { width: 72px; height: 72px; aspect-ratio: auto; margin: 0; flex: none; border-radius: 13px; }
 .station-card--compact .station-card__orb { width: 76px; height: 76px; right: -26px; top: -26px; box-shadow: 0 0 0 8px rgba(255, 255, 255, .06); }
 .station-card--compact .station-card__freq { left: 6px; top: 6px; padding: 2px 5px; font-size: 8px; letter-spacing: .03em; }
 .station-card--compact .station-card__wave-wrap { left: 8px; bottom: 7px; }
@@ -3226,6 +3229,14 @@ body.stage-open .alertdock {
   background: linear-gradient(90deg, transparent, var(--st-a), transparent);
 }
 .tuner.is-live { border-color: color-mix(in srgb, var(--st-a) 42%, var(--border-strong)); }
+.tuner__bg {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-image: var(--st-cover); background-size: cover; background-position: center 38%;
+  filter: blur(34px) saturate(1.15); transform: scale(1.18); opacity: .34;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .72) 46%, #000 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .72) 46%, #000 100%);
+  transition: opacity var(--dur);
+}
 .tuner__glow {
   position: absolute; right: -90px; top: -120px; width: 380px; height: 380px; border-radius: 50%;
   background: radial-gradient(circle, color-mix(in srgb, var(--st-a) 32%, transparent), transparent 68%);
@@ -3334,11 +3345,14 @@ body.stage-open .alertdock {
 .radio-recent[hidden] { display: none; }
 .radio-recent__label { font-family: var(--font-mono); font-size: 10px; letter-spacing: .14em; color: var(--faint); margin-right: 2px; }
 .radio-recent__chip {
-  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 5px; border-radius: 999px;
   border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-size: 11.5px;
   transition: border-color var(--dur-fast), color var(--dur-fast), background var(--dur-fast);
 }
-.radio-recent__chip i { width: 5px; height: 5px; border-radius: 50%; background: var(--st-a); box-shadow: 0 0 6px var(--st-a); }
+.radio-recent__cover {
+  width: 18px; height: 18px; border-radius: 50%; object-fit: cover; flex: none; display: block;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .16);
+}
 .radio-recent__chip small { font-family: var(--font-mono); font-size: 9px; color: var(--faint); }
 .radio-recent__chip:hover { border-color: color-mix(in srgb, var(--st-a) 45%, var(--border-strong)); color: var(--text); background: color-mix(in srgb, var(--st-a) 8%, var(--surface)); }
 .radio-recent__chip.is-active { border-color: color-mix(in srgb, var(--st-a) 50%, transparent); color: var(--text); background: color-mix(in srgb, var(--st-a) 10%, var(--surface)); }
@@ -3364,7 +3378,7 @@ body.stage-open .alertdock {
 .pb__title { font-size: 14px; line-height: 1.35; max-width: 100%; }
 .pb__artist { font-size: 11.5px; line-height: 1.35; max-width: 100%; }
 .pb__station {
-  display: inline-flex; align-items: center; gap: 5px; margin-top: 3px; padding: 2px 8px 2px 6px; max-width: 100%;
+  display: inline-flex; align-items: center; gap: 5px; margin-top: 3px; padding: 2px 8px 2px 4px; max-width: 100%;
   border-radius: 999px; border: 1px solid color-mix(in srgb, var(--st-a) 30%, var(--border));
   background: color-mix(in srgb, var(--st-a) 10%, rgba(238, 244, 255, .02));
   color: color-mix(in srgb, var(--st-a) 78%, #fff); font-family: var(--font-mono); font-size: 9.5px;
@@ -3373,7 +3387,10 @@ body.stage-open .alertdock {
 }
 .pb__station[hidden] { display: none; }
 .pb__station:hover { border-color: var(--st-a); background: color-mix(in srgb, var(--st-a) 18%, rgba(8, 11, 16, .6)); }
-.pb__station-dot { width: 5px; height: 5px; border-radius: 50%; flex: none; background: var(--st-a); box-shadow: 0 0 7px var(--st-a); animation: liveBlink 1.6s infinite; }
+.pb__station-cover {
+  width: 16px; height: 16px; border-radius: 50%; object-fit: cover; flex: none; display: block;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .18);
+}
 .pb__station #pbStationText { overflow: hidden; text-overflow: ellipsis; }
 body.is-radio-mode .pb__src { display: none; }
 body.mini .pb__station { display: none; }
@@ -3390,6 +3407,7 @@ body.is-radio-mode .pb__cover.is-playing {
 .np__station[hidden] { display: none; }
 
 /* ---------- 关闭动画时停掉电台装饰动效 ---------- */
+html[data-anim="off"] .station-card:hover .station-card__cover { transform: none; }
 html[data-anim="off"] .preset__wave i,
 html[data-anim="off"] .station-card__wave i,
 html[data-anim="off"] .dial__wave i,
